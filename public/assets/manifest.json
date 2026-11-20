@@ -1,0 +1,73 @@
+{
+  "textures": {
+    "brick": {
+      "diff": "assets/textures/brick/diff.jpg",
+      "nor": "assets/textures/brick/nor.jpg",
+      "rough": "assets/textures/brick/rough.jpg",
+      "arm": "assets/textures/brick/arm.jpg"
+    },
+    "plaster": {
+      "diff": "assets/textures/plaster/diff.jpg",
+      "nor": "assets/textures/plaster/nor.jpg",
+      "rough": "assets/textures/plaster/rough.jpg",
+      "arm": "assets/textures/plaster/arm.jpg"
+    },
+    "concrete": {
+      "diff": "assets/textures/concrete/diff.jpg",
+      "nor": "assets/textures/concrete/nor.jpg",
+      "rough": "assets/textures/concrete/rough.jpg",
+      "arm": "assets/textures/concrete/arm.jpg"
+    },
+    "parquet": {
+      "diff": "assets/textures/parquet/diff.jpg",
+      "nor": "assets/textures/parquet/nor.jpg",
+      "rough": "assets/textures/parquet/rough.jpg",
+      "arm": "assets/textures/parquet/arm.jpg"
+    },
+    "wood": {
+      "diff": "assets/textures/wood/diff.jpg",
+      "nor": "assets/textures/wood/nor.jpg",
+      "rough": "assets/textures/wood/rough.jpg",
+      "arm": "assets/textures/wood/arm.jpg"
+    },
+    "plywood": {
+      "diff": "assets/textures/plywood/diff.jpg",
+      "nor": "assets/textures/plywood/nor.jpg",
+      "rough": "assets/textures/plywood/rough.jpg",
+      "arm": "assets/textures/plywood/arm.jpg"
+    },
+    "metal": {
+      "diff": "assets/textures/metal/diff.jpg",
+      "nor": "assets/textures/metal/nor.jpg",
+      "rough": "assets/textures/metal/rough.jpg",
+      "arm": "assets/textures/metal/arm.jpg"
+    },
+    "garage_metal": {
+      "diff": "assets/textures/garage_metal/diff.jpg",
+      "nor": "assets/textures/garage_metal/nor.jpg",
+      "rough": "assets/textures/garage_metal/rough.jpg",
+      "arm": "assets/textures/garage_metal/arm.jpg"
+    },
+    "asphalt": {
+      "diff": "assets/textures/asphalt/diff.jpg",
+      "nor": "assets/textures/asphalt/nor.jpg",
+      "rough": "assets/textures/asphalt/rough.jpg",
+      "arm": "assets/textures/asphalt/arm.jpg"
+    },
+    "tile": {
+      "diff": "assets/textures/tile/diff.jpg",
+      "nor": "assets/textures/tile/nor.jpg",
+      "rough": "assets/textures/tile/rough.jpg",
+      "arm": "assets/textures/tile/arm.jpg"
+    },
+    "roof": {
+      "diff": "assets/textures/roof/diff.jpg",
+      "nor": "assets/textures/roof/nor.jpg",
+      "rough": "assets/textures/roof/rough.jpg",
+      "arm": "assets/textures/roof/arm.jpg"
+    }
+  },
+  "env": {
+    "dusk_sky": "assets/env/dusk_sky.hdr"
+  }
+}

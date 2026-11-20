@@ -1,0 +1,38 @@
+{
+  "name": "breach-zero",
+  "version": "1.0.0",
+  "description": "BREACH // ZERO — Tactical 3D FPS inspired by Rainbow Six Siege & Call of Duty (Three.js PBR, Rapier3D Physics, Micro-Destruction, TDM & Domination)",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "assets": "node scripts/fetch-assets.mjs",
+    "start": "npm run build && electron .",
+    "package:win": "npm run build && electron-packager . BreachZero --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|public|scripts|docs|release|tests|\\.git|\\.github)\" --ignore=\"\\.ts$\""
+  },
+  "keywords": [
+    "fps",
+    "rainbow-six-siege",
+    "tactical-shooter",
+    "threejs",
+    "webgl2",
+    "rapier3d",
+    "destruction",
+    "electron"
+  ],
+  "author": "Alexandre",
+  "license": "MIT",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "electron": "^33.0.0",
+    "electron-packager": "^17.1.1",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  }
+}
