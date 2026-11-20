@@ -22,7 +22,12 @@ const TEXTURES = [
   { id: 'box_profile_metal_sheet', name: 'garage_metal' },
   { id: 'asphalt_02', name: 'asphalt' },
   { id: 'brown_floor_tiles', name: 'tile' },
-  { id: 'grey_roof_01', name: 'roof' }
+  { id: 'grey_roof_01', name: 'roof' },
+  { id: 'marble_01', name: 'marble' },
+  { id: 'corrugated_iron_02', name: 'container' },
+  { id: 'dirty_carpet', name: 'carpet' },
+  { id: 'stone_tiles', name: 'stone_tile' },
+  { id: 'rust_coarse_01', name: 'rust_metal' }
 ];
 
 const HDRIS = [

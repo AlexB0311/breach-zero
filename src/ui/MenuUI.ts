@@ -1,5 +1,6 @@
-import { Difficulty, GameConfig, GameMode, GraphicsQuality } from '../types';
+import { Difficulty, GameConfig, GameMode, GraphicsQuality, LobbyPlayer, MapId, Team } from '../types';
 import { OPERATORS, getOperatorById } from '../config/operators';
+import { MAPS } from '../map/MapBuilder';
 
 export interface MenuCallbacks {
   onDeploy: () => void;
@@ -7,6 +8,11 @@ export interface MenuCallbacks {
   onRestart: () => void;
   onQuitToMenu: () => void;
   onConfigChanged: () => void;
+  onMapChanged: (mapId: MapId) => void;
+  onHostOnline: (playerName: string, fillBots: boolean) => void;
+  onJoinOnline: (code: string, playerName: string) => void;
+  onLeaveOnline: () => void;
+  onStartOnlineMatch: () => void;
 }
 
 export class MenuUI {
@@ -14,12 +20,15 @@ export class MenuUI {
   private elPause = document.getElementById('pause-menu')!;
   private elSettings = document.getElementById('settings-modal')!;
   private elControls = document.getElementById('controls-modal')!;
+  private elOnline = document.getElementById('online-modal')!;
   private elMatchEnd = document.getElementById('match-end')!;
   private elLock = document.getElementById('lock-overlay')!;
   private elLoading = document.getElementById('loading-screen')!;
   private elLoadingStatus = document.getElementById('loading-status')!;
   private elLoadingFill = document.getElementById('loading-fill')!;
   private elGpuInfo = document.getElementById('menu-gpu-info')!;
+  private elDeployBtn = document.getElementById('btn-deploy')!;
+  private elOnlinePill = document.getElementById('btn-open-online')!;
 
   private config: GameConfig;
   private cb: MenuCallbacks;
@@ -28,6 +37,7 @@ export class MenuUI {
     this.config = config;
     this.cb = cb;
     this.bindMainMenu();
+    this.bindOnlineModal();
     this.bindModals();
     this.syncSettingsUI();
   }
@@ -54,6 +64,39 @@ export class MenuUI {
     this.elLock.classList.toggle('hidden', !visible);
   }
 
+  public hideOnlineModal(): void {
+    this.elOnline.classList.add('hidden');
+  }
+
+  public setOnlineStatus(status: string, connected: boolean, roomCode = '', isHost = false): void {
+    document.getElementById('net-status')!.textContent = status;
+    const roomRow = document.getElementById('net-room-row')!;
+    roomRow.classList.toggle('hidden', !roomCode);
+    if (roomCode) document.getElementById('net-room-code')!.textContent = roomCode;
+
+    document.getElementById('btn-net-start')!.classList.toggle('hidden', !(connected && isHost));
+    document.getElementById('btn-net-leave')!.classList.toggle('hidden', !connected && !roomCode);
+
+    this.elOnlinePill.classList.toggle('active', connected);
+    this.elOnlinePill.textContent = connected ? `● EN LIGNE (${roomCode})` : '● MULTI EN LIGNE';
+  }
+
+  public updateLobbyPlayers(players: LobbyPlayer[]): void {
+    const box = document.getElementById('net-players-list')!;
+    if (players.length === 0) {
+      box.innerHTML = 'Aucun salon actif.';
+      return;
+    }
+    box.innerHTML = players
+      .map(
+        (p) =>
+          `<div class="lobby-peer ${p.team}">` +
+          `<span>${p.name} ${p.isHost ? '(HÔTE)' : ''}</span>` +
+          `<span>${p.team.toUpperCase()} · ${p.operatorId.toUpperCase()}</span></div>`
+      )
+      .join('');
+  }
+
   public showMatchEnd(
     won: boolean,
     draw: boolean,
@@ -70,14 +113,19 @@ export class MenuUI {
     const sB = document.getElementById('end-score-b')!;
     const stats = document.getElementById('end-stats')!;
 
-    tag.textContent = mode === 'domination' ? 'CONQUÊTE DE ZONE TERMINÉE' : 'MATCH À MORT TERMINÉ';
+    const labels: Record<GameMode, string> = {
+      domination: 'CONQUÊTE DE ZONE TERMINÉE',
+      tdm: 'MATCH À MORT TERMINÉ',
+      bomb: 'OPÉRATION BOMBE TERMINÉE',
+      ctf: 'CAPTURE DE DRAPEAU TERMINÉE'
+    };
+    tag.textContent = labels[mode];
     title.textContent = draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE';
     title.className = `end-title ${won ? 'win' : 'lose'}`;
     sA.textContent = String(scoreA);
     sB.textContent = String(scoreB);
     const kd = (playerKills / Math.max(1, playerDeaths)).toFixed(2);
-    stats.textContent = `VOS STATS : ${playerKills} ÉLIMINATIONS · ${playerDeaths} MORTS (K/D ${kd}) · ${playerCaps} CAPTURES`;
-
+    stats.textContent = `VOS STATS : ${playerKills} ÉLIMINATIONS · ${playerDeaths} MORTS (K/D ${kd}) · ${playerCaps} OBJECTIFS`;
     this.elMatchEnd.classList.remove('hidden');
   }
 
@@ -85,8 +133,34 @@ export class MenuUI {
     this.elMatchEnd.classList.add('hidden');
   }
 
+  private updateDeployLabel(): void {
+    const mp = MAPS.find((m) => m.id === this.config.mapId);
+    this.elDeployBtn.textContent = `DÉPLOYER SUR ${mp?.name ?? 'VILLA KILO'}`;
+  }
+
   private bindMainMenu(): void {
-    // Mode buttons
+    // 3 Elaborate Map Selector Cards (with live 3D background preview switch!)
+    const mapBox = document.getElementById('menu-maps')!;
+    mapBox.innerHTML = '';
+    for (const m of MAPS) {
+      const btn = document.createElement('button');
+      btn.className = `map-card ${m.id === this.config.mapId ? 'active' : ''}`;
+      btn.dataset.map = m.id;
+      btn.innerHTML = `<span class="mp-tag">${m.tag}</span><strong>${m.name}</strong><small>${m.subtitle}</small>`;
+      btn.addEventListener('click', () => {
+        if (this.config.mapId === m.id) return;
+        this.config.mapId = m.id;
+        mapBox.querySelectorAll('.map-card').forEach((c) => c.classList.remove('active'));
+        btn.classList.add('active');
+        this.updateDeployLabel();
+        this.cb.onMapChanged(m.id);
+        this.cb.onConfigChanged();
+      });
+      mapBox.appendChild(btn);
+    }
+    this.updateDeployLabel();
+
+    // 4 Modes Selector (Domination, TDM, Bomb R6, CTF)
     const modeBtns = document.querySelectorAll('#menu-modes .mode-card');
     modeBtns.forEach((btn) => {
       const m = btn.getAttribute('data-mode') as GameMode;
@@ -99,7 +173,7 @@ export class MenuUI {
       });
     });
 
-    // Operator grid
+    // 6 Operator Cards
     const grid = document.getElementById('menu-operators')!;
     grid.innerHTML = '';
     for (const op of OPERATORS) {
@@ -119,6 +193,19 @@ export class MenuUI {
       grid.appendChild(card);
     }
     this.renderOperatorDetail();
+
+    // Team / Side selector (Attack Alpha vs Defense Bravo)
+    const teamBtns = document.querySelectorAll('#menu-team .seg');
+    teamBtns.forEach((btn) => {
+      const t = btn.getAttribute('data-v') as Team;
+      btn.classList.toggle('active', t === this.config.playerTeam);
+      btn.addEventListener('click', () => {
+        this.config.playerTeam = t;
+        teamBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.cb.onConfigChanged();
+      });
+    });
 
     // Difficulty
     const diffBtns = document.querySelectorAll('#menu-diff .seg');
@@ -146,7 +233,8 @@ export class MenuUI {
       });
     });
 
-    document.getElementById('btn-deploy')!.addEventListener('click', () => this.cb.onDeploy());
+    this.elDeployBtn.addEventListener('click', () => this.cb.onDeploy());
+    this.elOnlinePill.addEventListener('click', () => this.elOnline.classList.remove('hidden'));
     document.getElementById('btn-open-settings')!.addEventListener('click', () => {
       this.syncSettingsUI();
       this.elSettings.classList.remove('hidden');
@@ -156,18 +244,59 @@ export class MenuUI {
     });
   }
 
+  private bindOnlineModal(): void {
+    const nameInp = document.getElementById('net-player-name') as HTMLInputElement;
+    nameInp.value = this.config.playerName || 'ALPHA-1';
+    nameInp.addEventListener('input', () => {
+      this.config.playerName = nameInp.value.trim().toUpperCase() || 'ALPHA-1';
+      this.cb.onConfigChanged();
+    });
+
+    const fillChk = document.getElementById('net-fill-bots') as HTMLInputElement;
+
+    document.getElementById('btn-net-host')!.addEventListener('click', () => {
+      this.config.playerName = nameInp.value.trim().toUpperCase() || 'ALPHA-1';
+      this.cb.onHostOnline(this.config.playerName, fillChk.checked);
+    });
+
+    document.getElementById('btn-net-join')!.addEventListener('click', () => {
+      const code = (document.getElementById('net-join-code') as HTMLInputElement).value;
+      this.config.playerName = nameInp.value.trim().toUpperCase() || 'OPÉRATEUR';
+      this.cb.onJoinOnline(code, this.config.playerName);
+    });
+
+    document.getElementById('btn-copy-code')!.addEventListener('click', () => {
+      const code = document.getElementById('net-room-code')!.textContent || '';
+      navigator.clipboard?.writeText(code).catch(() => {});
+      const b = document.getElementById('btn-copy-code')!;
+      b.textContent = 'COPIÉ !';
+      setTimeout(() => (b.textContent = 'COPIER'), 1400);
+    });
+
+    document.getElementById('btn-net-start')!.addEventListener('click', () => {
+      this.hideOnlineModal();
+      this.cb.onStartOnlineMatch();
+    });
+
+    document.getElementById('btn-net-leave')!.addEventListener('click', () => {
+      this.cb.onLeaveOnline();
+    });
+
+    document.getElementById('btn-online-close')!.addEventListener('click', () => {
+      this.hideOnlineModal();
+    });
+  }
+
   private renderOperatorDetail(): void {
     const op = getOperatorById(this.config.operatorId);
     const el = document.getElementById('menu-op-detail')!;
     el.innerHTML =
       `<b>${op.codename}</b> — ${op.role}<br>` +
       `Armes : <b>${op.primary.name}</b> + ${op.secondary.name} · ` +
-      `Gadget : <b>${op.gadget.name}</b> (${op.gadget.count}×) · Grenade : ${op.throwable.name}<br>` +
-      `<span style="color:#94a3b8">${op.gadget.desc}</span>`;
+      `Gadget : <b>${op.gadget.name}</b> (${op.gadget.count}×) · Grenade : ${op.throwable.name}`;
   }
 
   private bindModals(): void {
-    // Pause menu buttons
     document.getElementById('btn-resume')!.addEventListener('click', () => this.cb.onResume());
     document.getElementById('btn-restart')!.addEventListener('click', () => this.cb.onRestart());
     document.getElementById('btn-quit-menu')!.addEventListener('click', () => this.cb.onQuitToMenu());
@@ -179,7 +308,6 @@ export class MenuUI {
       this.elControls.classList.remove('hidden');
     });
 
-    // End match buttons
     document.getElementById('btn-end-replay')!.addEventListener('click', () => {
       this.hideMatchEnd();
       this.cb.onRestart();
@@ -189,7 +317,6 @@ export class MenuUI {
       this.cb.onQuitToMenu();
     });
 
-    // Settings controls
     const bindRange = (id: string, valId: string, fmt: (n: number) => string, apply: (n: number) => void) => {
       const inp = document.getElementById(id) as HTMLInputElement;
       const lbl = document.getElementById(valId)!;

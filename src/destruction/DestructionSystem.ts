@@ -4,9 +4,11 @@ import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { VFXSystem } from '../effects/VFXSystem';
 import { AudioEngine } from '../audio/AudioEngine';
 import { NavGraph } from '../map/NavGraph';
+import { DestructionNetEvent } from '../types';
 
 export interface SoftWallCell {
   wallId: string;
+  cellIndex: number;
   col: number;
   row: number;
   mesh: THREE.Mesh;
@@ -19,15 +21,18 @@ export interface SoftWallCell {
 export interface SoftWall {
   id: string;
   portalId?: string;
+  center: THREE.Vector3;
   cells: SoftWallCell[];
   studs: THREE.Mesh[];
   cols: number;
   rows: number;
   brokenCount: number;
+  reinforced: boolean;
 }
 
 export interface BarricadePlank {
   barricadeId: string;
+  plankIndex: number;
   mesh: THREE.Mesh;
   center: THREE.Vector3;
   hp: number;
@@ -85,7 +90,8 @@ export class DestructionSystem {
   public hatches: FloorHatch[] = [];
   public lights: DestructibleLight[] = [];
 
-  // Fast lookup map from Three.js Mesh UUID -> destructible descriptor
+  public onNetEvent?: (evt: DestructionNetEvent) => void;
+
   private meshMap = new Map<
     string,
     | { kind: 'soft_cell'; cell: SoftWallCell; wall: SoftWall }
@@ -130,11 +136,6 @@ export class DestructionSystem {
     this.raycastTargets = [];
   }
 
-  /**
-   * Builds a genuine R6 micro-destructible soft wall:
-   * - Internal wooden framing studs (visible when plaster cells blow open)
-   * - Grid of individual destructible plaster cells, each with its own Rapier collider!
-   */
   public addSoftWall(
     id: string,
     cx: number,
@@ -143,30 +144,33 @@ export class DestructionSystem {
     length: number,
     height: number,
     thickness: number,
-    axis: 'x' | 'z', // 'x' means wall stretches along X; 'z' means stretches along Z
-    portalId?: string
+    axis: 'x' | 'z',
+    portalId?: string,
+    tintColor = 0xd6d0c7
   ): SoftWall {
-    const cols = Math.max(3, Math.round(length / 0.72));
-    const rows = Math.max(3, Math.round(height / 0.72));
+    const cols = Math.max(3, Math.round(length / 0.74));
+    const rows = Math.max(3, Math.round(height / 0.74));
     const cellLen = length / cols;
     const cellH = height / rows;
 
     const wall: SoftWall = {
       id,
       portalId,
+      center: new THREE.Vector3(cx, baseY + height * 0.5, cz),
       cells: [],
       studs: [],
       cols,
       rows,
-      brokenCount: 0
+      brokenCount: 0,
+      reinforced: false
     };
 
-    // Internal vertical wooden studs (visual framing inside drywall cavity)
+    // Internal vertical wooden studs (exposed when drywall cells break!)
     const studCount = Math.max(2, Math.floor(length / 1.35));
     for (let i = 0; i <= studCount; i++) {
       const offset = -length * 0.5 + (i / studCount) * length;
-      const sw = axis === 'x' ? 0.08 : thickness * 0.52;
-      const sd = axis === 'z' ? 0.08 : thickness * 0.52;
+      const sw = axis === 'x' ? 0.08 : thickness * 0.5;
+      const sd = axis === 'z' ? 0.08 : thickness * 0.5;
       const stud = new THREE.Mesh(
         new THREE.BoxGeometry(sw, height - 0.06, sd),
         this.mats.special.studWood
@@ -176,14 +180,13 @@ export class DestructionSystem {
         baseY + height * 0.5,
         axis === 'z' ? cz + offset : cz
       );
-      stud.castShadow = true;
       stud.receiveShadow = true;
       this.root.add(stud);
       wall.studs.push(stud);
     }
 
-    // Individual destructible plaster cells
-    const plasterMat = this.mats.getPBR('plaster', 0.45, 0.45, { color: 0xd6d0c7, roughness: 0.9 });
+    const plasterMat = this.mats.getPBR('plaster', 0.45, 0.45, { color: tintColor, roughness: 0.9 });
+    let cellIdx = 0;
 
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
@@ -207,6 +210,7 @@ export class DestructionSystem {
         const colliderId = this.physics.addStaticBox(cellX, cellY, cellZ, w, h, d);
         const cell: SoftWallCell = {
           wallId: id,
+          cellIndex: cellIdx++,
           col: c,
           row: r,
           mesh,
@@ -223,6 +227,42 @@ export class DestructionSystem {
 
     this.softWalls.push(wall);
     return wall;
+  }
+
+  /**
+   * R6 Defense Wall Reinforcement: bolts steel armor plates over an intact soft wall!
+   */
+  public reinforceSoftWall(wallId: string, emitNet = true): boolean {
+    const wall = this.softWalls.find((w) => w.id === wallId);
+    if (!wall || wall.reinforced || wall.brokenCount > wall.cells.length * 0.4) return false;
+    wall.reinforced = true;
+    for (const c of wall.cells) {
+      if (!c.broken) {
+        c.hp = 420; // bulletproof, only heavy breach explosives can break it!
+        c.mesh.material = this.mats.special.reinforcedSteel;
+        c.mesh.userData.surface = 'metal';
+      }
+    }
+    this.audio.playBreakSurface('metal', wall.center);
+    if (emitNet) {
+      this.onNetEvent?.({ kind: 'reinforce', id: wallId });
+    }
+    return true;
+  }
+
+  public findNearestReinforceableWall(pos: THREE.Vector3, maxDist = 2.8): SoftWall | null {
+    let best: SoftWall | null = null;
+    let bestD = maxDist;
+    for (const w of this.softWalls) {
+      if (w.reinforced || w.brokenCount > w.cells.length * 0.4) continue;
+      if (Math.abs(w.center.y - (pos.y + 1.4)) > 2.1) continue;
+      const d = Math.hypot(w.center.x - pos.x, w.center.z - pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = w;
+      }
+    }
+    return best;
   }
 
   public addBarricade(
@@ -266,7 +306,7 @@ export class DestructionSystem {
       const d = axis === 'z' ? width - 0.04 : thickness;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, plankH - 0.045, d), mat);
       mesh.position.set(cx, py, cz);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.userData.surface = isGarage ? 'metal' : 'wood';
       mesh.userData.destructible = true;
@@ -274,6 +314,7 @@ export class DestructionSystem {
 
       const plank: BarricadePlank = {
         barricadeId: id,
+        plankIndex: i,
         mesh,
         center: new THREE.Vector3(cx, py, cz),
         hp: isGarage ? 120 : 45,
@@ -333,13 +374,11 @@ export class DestructionSystem {
       this.mats.special.hatchSteel
     );
     mesh.position.set(cx, y, cz);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.surface = 'wood';
     mesh.userData.destructible = true;
     this.root.add(mesh);
 
-    // Tactical yellow frame outline on top of hatch
     const frameGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.04, 0.26, d + 0.04));
     const frame = new THREE.LineSegments(
       frameGeo,
@@ -363,6 +402,9 @@ export class DestructionSystem {
     return hatch;
   }
 
+  /**
+   * Recessed matte-black metal fixture casing + downward glowing diffuser (eliminates ugly ceiling glare!).
+   */
   public addDestructibleLight(
     id: string,
     x: number,
@@ -371,19 +413,28 @@ export class DestructionSystem {
     color: number,
     intensity: number,
     distance: number,
-    tubeLength = 1.2
+    tubeLength = 1.25
   ): DestructibleLight {
+    // Matte-black ceiling fixture housing
+    const casing = new THREE.Mesh(
+      new THREE.BoxGeometry(tubeLength + 0.16, 0.09, 0.34),
+      this.mats.special.lightCasing
+    );
+    casing.position.set(x, y + 0.04, z);
+    this.root.add(casing);
+
+    // Downward glowing diffuser panel (targetable & destructible!)
     const fixtureMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(tubeLength, 0.12, 0.24),
+      new THREE.BoxGeometry(tubeLength, 0.045, 0.22),
       this.mats.special.lampEmissiveOn
     );
-    fixtureMesh.position.set(x, y, z);
+    fixtureMesh.position.set(x, y - 0.025, z);
     fixtureMesh.userData.surface = 'glass';
     fixtureMesh.userData.destructible = true;
     this.root.add(fixtureMesh);
 
-    const light = new THREE.PointLight(color, intensity * 0.52, Math.min(distance, 13), 1.8);
-    light.position.set(x, y - 0.25, z);
+    const light = new THREE.PointLight(color, intensity * 0.56, Math.min(distance, 15), 1.75);
+    light.position.set(x, y - 0.35, z);
     this.root.add(light);
 
     const dlight: DestructibleLight = {
@@ -404,10 +455,6 @@ export class DestructionSystem {
     if (idx >= 0) this.raycastTargets.splice(idx, 1);
   }
 
-  /**
-   * Handle direct bullet / melee hit on a destructible mesh.
-   * Returns true if the mesh was destructible & handled, plus whether the projectile can wallbang through it.
-   */
   public handleHit(
     mesh: THREE.Object3D,
     hitPoint: THREE.Vector3,
@@ -420,13 +467,17 @@ export class DestructionSystem {
     if (entry.kind === 'soft_cell') {
       const { cell, wall } = entry;
       if (!cell.broken) {
+        if (wall.reinforced) {
+          this.vfx.spawnImpactSparks(hitPoint, hitNormal, 7, 0xffdf75);
+          return { handled: true, canPenetrate: false, surface: 'metal' };
+        }
         cell.hp -= damage;
         this.vfx.spawnDustBurst(hitPoint, hitNormal, 3, 0.45);
         if (cell.hp <= 0) {
-          this.breakSoftCell(cell, wall);
+          this.breakSoftCell(cell, wall, true);
         }
       }
-      return { handled: true, canPenetrate: true, surface: 'plaster' };
+      return { handled: true, canPenetrate: !wall.reinforced, surface: wall.reinforced ? 'metal' : 'plaster' };
     }
 
     if (entry.kind === 'barricade_plank') {
@@ -435,16 +486,14 @@ export class DestructionSystem {
         plank.hp -= damage;
         this.vfx.spawnDustBurst(hitPoint, hitNormal, 2, 0.35);
         if (plank.hp <= 0) {
-          this.breakBarricadePlank(plank, bar);
+          this.breakBarricadePlank(plank, bar, true);
         }
       }
       return { handled: true, canPenetrate: !bar.isGarage, surface: bar.isGarage ? 'metal' : 'wood' };
     }
 
     if (entry.kind === 'glass') {
-      if (!entry.glass.broken) {
-        this.breakGlass(entry.glass);
-      }
+      if (!entry.glass.broken) this.breakGlass(entry.glass, true);
       return { handled: true, canPenetrate: true, surface: 'glass' };
     }
 
@@ -452,24 +501,20 @@ export class DestructionSystem {
       if (!entry.hatch.broken) {
         entry.hatch.hp -= damage;
         this.vfx.spawnDustBurst(hitPoint, hitNormal, 3, 0.4);
-        if (entry.hatch.hp <= 0) {
-          this.breakHatch(entry.hatch);
-        }
+        if (entry.hatch.hp <= 0) this.breakHatch(entry.hatch, true);
       }
       return { handled: true, canPenetrate: false, surface: 'wood' };
     }
 
     if (entry.kind === 'light') {
-      if (!entry.dlight.broken) {
-        this.breakLight(entry.dlight);
-      }
+      if (!entry.dlight.broken) this.breakLight(entry.dlight, true);
       return { handled: true, canPenetrate: true, surface: 'glass' };
     }
 
     return { handled: false, canPenetrate: false, surface: 'plaster' };
   }
 
-  private breakSoftCell(cell: SoftWallCell, wall: SoftWall): void {
+  private breakSoftCell(cell: SoftWallCell, wall: SoftWall, emitNet: boolean): void {
     if (cell.broken) return;
     cell.broken = true;
     wall.brokenCount++;
@@ -477,26 +522,21 @@ export class DestructionSystem {
     this.physics.removeStaticBox(cell.colliderId);
     this.removeRaycastTarget(cell.mesh);
 
-    this.vfx.spawnPhysicsDebris(
-      cell.center,
-      this.mats.getPBR('plaster', 1, 1),
-      4,
-      0.16,
-      3.8
-    );
+    this.vfx.spawnPhysicsDebris(cell.center, this.mats.getPBR('plaster', 1, 1), 4, 0.16, 3.8);
     this.vfx.spawnDustBurst(cell.center, new THREE.Vector3(0, 1, 0), 4, 0.75);
     this.audio.playBreakSurface('plaster', cell.center);
 
-    // Unlock AI nav portal once a walkable breach hole exists in lower 3 rows
     if (wall.portalId) {
       const lowerBroken = wall.cells.filter((c) => c.broken && c.row <= 2).length;
-      if (lowerBroken >= 3) {
-        this.nav.unlockPortal(wall.portalId);
-      }
+      if (lowerBroken >= 3) this.nav.unlockPortal(wall.portalId);
+    }
+
+    if (emitNet) {
+      this.onNetEvent?.({ kind: 'soft_cell', id: wall.id, subIndex: cell.cellIndex });
     }
   }
 
-  private breakBarricadePlank(plank: BarricadePlank, bar: Barricade): void {
+  private breakBarricadePlank(plank: BarricadePlank, bar: Barricade, emitNet: boolean): void {
     if (plank.broken) return;
     plank.broken = true;
     this.root.remove(plank.mesh);
@@ -511,13 +551,17 @@ export class DestructionSystem {
     );
     this.audio.playBreakSurface(bar.isGarage ? 'metal' : 'wood', plank.center);
 
+    if (emitNet) {
+      this.onNetEvent?.({ kind: 'barricade_plank', id: bar.id, subIndex: plank.plankIndex });
+    }
+
     const brokenCount = bar.planks.filter((p) => p.broken).length;
     if (brokenCount >= 3 && !bar.broken) {
-      this.collapseBarricade(bar);
+      this.collapseBarricade(bar, emitNet);
     }
   }
 
-  public collapseBarricade(bar: Barricade): void {
+  public collapseBarricade(bar: Barricade, emitNet = true): void {
     if (bar.broken) return;
     bar.broken = true;
     this.physics.removeStaticBox(bar.colliderId);
@@ -536,12 +580,13 @@ export class DestructionSystem {
       }
     }
     this.audio.playBreakSurface(bar.isGarage ? 'metal' : 'wood', bar.center);
-    if (bar.portalId) {
-      this.nav.unlockPortal(bar.portalId);
+    if (bar.portalId) this.nav.unlockPortal(bar.portalId);
+    if (emitNet) {
+      this.onNetEvent?.({ kind: 'barricade_collapse', id: bar.id });
     }
   }
 
-  private breakGlass(pane: GlassPane): void {
+  private breakGlass(pane: GlassPane, emitNet: boolean): void {
     if (pane.broken) return;
     pane.broken = true;
     this.root.remove(pane.mesh);
@@ -550,9 +595,10 @@ export class DestructionSystem {
     this.vfx.spawnPhysicsDebris(pane.center, this.mats.special.glass, 6, 0.13, 4.2);
     this.vfx.spawnImpactSparks(pane.center, new THREE.Vector3(0, 1, 0), 8, 0xdff6ff);
     this.audio.playBreakSurface('glass', pane.center);
+    if (emitNet) this.onNetEvent?.({ kind: 'glass', id: pane.id });
   }
 
-  private breakHatch(hatch: FloorHatch): void {
+  private breakHatch(hatch: FloorHatch, emitNet: boolean): void {
     if (hatch.broken) return;
     hatch.broken = true;
     this.root.remove(hatch.mesh);
@@ -561,12 +607,11 @@ export class DestructionSystem {
     this.vfx.spawnPhysicsDebris(hatch.center, this.mats.special.hatchSteel, 10, 0.24, 5.2);
     this.vfx.spawnDustBurst(hatch.center, new THREE.Vector3(0, 1, 0), 7, 1.1);
     this.audio.playBreakSurface('wood', hatch.center);
-    if (hatch.portalId) {
-      this.nav.unlockPortal(hatch.portalId);
-    }
+    if (hatch.portalId) this.nav.unlockPortal(hatch.portalId);
+    if (emitNet) this.onNetEvent?.({ kind: 'hatch', id: hatch.id });
   }
 
-  private breakLight(dlight: DestructibleLight): void {
+  private breakLight(dlight: DestructibleLight, emitNet: boolean): void {
     if (dlight.broken) return;
     dlight.broken = true;
     dlight.light.intensity = 0;
@@ -574,12 +619,10 @@ export class DestructionSystem {
     this.removeRaycastTarget(dlight.fixtureMesh);
     this.vfx.spawnImpactSparks(dlight.center, new THREE.Vector3(0, -1, 0), 14, 0xfff0aa);
     this.audio.playBreakSurface('glass', dlight.center);
+    if (emitNet) this.onNetEvent?.({ kind: 'light', id: dlight.id });
   }
 
-  /**
-   * Radial explosion / Sledgehammer / Breach round destruction.
-   */
-  public blastRadius(center: THREE.Vector3, radius: number, power = 200): number {
+  public blastRadius(center: THREE.Vector3, radius: number, power = 200, emitNet = true): number {
     let brokenTotal = 0;
 
     for (const wall of this.softWalls) {
@@ -587,9 +630,10 @@ export class DestructionSystem {
         if (cell.broken) continue;
         const d = cell.center.distanceTo(center);
         if (d <= radius) {
-          cell.hp -= power * (1 - (d / radius) * 0.45);
+          const eff = wall.reinforced ? power * 0.45 : power;
+          cell.hp -= eff * (1 - (d / radius) * 0.45);
           if (cell.hp <= 0) {
-            this.breakSoftCell(cell, wall);
+            this.breakSoftCell(cell, wall, false);
             brokenTotal++;
           }
         }
@@ -597,34 +641,79 @@ export class DestructionSystem {
     }
 
     for (const bar of this.barricades) {
-      if (bar.broken) continue;
-      if (bar.center.distanceTo(center) <= radius + 0.8) {
-        this.collapseBarricade(bar);
+      if (!bar.broken && bar.center.distanceTo(center) <= radius + 0.8) {
+        this.collapseBarricade(bar, false);
         brokenTotal++;
       }
     }
 
     for (const glass of this.glassPanes) {
       if (!glass.broken && glass.center.distanceTo(center) <= radius + 1.2) {
-        this.breakGlass(glass);
+        this.breakGlass(glass, false);
         brokenTotal++;
       }
     }
 
     for (const hatch of this.hatches) {
       if (!hatch.broken && hatch.center.distanceTo(center) <= radius + 0.6) {
-        this.breakHatch(hatch);
+        this.breakHatch(hatch, false);
         brokenTotal++;
       }
     }
 
     for (const dlight of this.lights) {
       if (!dlight.broken && dlight.center.distanceTo(center) <= radius + 1.0) {
-        this.breakLight(dlight);
+        this.breakLight(dlight, false);
         brokenTotal++;
       }
     }
 
+    if (emitNet && brokenTotal > 0) {
+      this.onNetEvent?.({
+        kind: 'blast',
+        id: 'blast',
+        pos: [center.x, center.y, center.z],
+        radius,
+        power
+      });
+    }
+
     return brokenTotal;
+  }
+
+  /**
+   * Apply a remote P2P destruction event identically without re-emitting.
+   */
+  public applyRemoteEvent(evt: DestructionNetEvent): void {
+    if (evt.kind === 'soft_cell') {
+      const w = this.softWalls.find((x) => x.id === evt.id);
+      const c = w?.cells[evt.subIndex ?? -1];
+      if (w && c && !c.broken) this.breakSoftCell(c, w, false);
+    } else if (evt.kind === 'barricade_plank') {
+      const b = this.barricades.find((x) => x.id === evt.id);
+      const p = b?.planks[evt.subIndex ?? -1];
+      if (b && p && !p.broken) this.breakBarricadePlank(p, b, false);
+    } else if (evt.kind === 'barricade_collapse') {
+      const b = this.barricades.find((x) => x.id === evt.id);
+      if (b && !b.broken) this.collapseBarricade(b, false);
+    } else if (evt.kind === 'glass') {
+      const g = this.glassPanes.find((x) => x.id === evt.id);
+      if (g && !g.broken) this.breakGlass(g, false);
+    } else if (evt.kind === 'hatch') {
+      const h = this.hatches.find((x) => x.id === evt.id);
+      if (h && !h.broken) this.breakHatch(h, false);
+    } else if (evt.kind === 'light') {
+      const l = this.lights.find((x) => x.id === evt.id);
+      if (l && !l.broken) this.breakLight(l, false);
+    } else if (evt.kind === 'reinforce') {
+      this.reinforceSoftWall(evt.id, false);
+    } else if (evt.kind === 'blast' && evt.pos) {
+      this.blastRadius(
+        new THREE.Vector3(evt.pos[0], evt.pos[1], evt.pos[2]),
+        evt.radius ?? 2.2,
+        evt.power ?? 250,
+        false
+      );
+    }
   }
 }

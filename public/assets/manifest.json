@@ -65,6 +65,36 @@
       "nor": "assets/textures/roof/nor.jpg",
       "rough": "assets/textures/roof/rough.jpg",
       "arm": "assets/textures/roof/arm.jpg"
+    },
+    "marble": {
+      "diff": "assets/textures/marble/diff.jpg",
+      "nor": "assets/textures/marble/nor.jpg",
+      "rough": "assets/textures/marble/rough.jpg",
+      "arm": "assets/textures/marble/arm.jpg"
+    },
+    "container": {
+      "diff": "assets/textures/container/diff.jpg",
+      "nor": "assets/textures/container/nor.jpg",
+      "rough": "assets/textures/container/rough.jpg",
+      "arm": "assets/textures/container/arm.jpg"
+    },
+    "carpet": {
+      "diff": "assets/textures/carpet/diff.jpg",
+      "nor": "assets/textures/carpet/nor.jpg",
+      "rough": "assets/textures/carpet/rough.jpg",
+      "arm": "assets/textures/carpet/arm.jpg"
+    },
+    "stone_tile": {
+      "diff": "assets/textures/stone_tile/diff.jpg",
+      "nor": "assets/textures/stone_tile/nor.jpg",
+      "rough": "assets/textures/stone_tile/rough.jpg",
+      "arm": "assets/textures/stone_tile/arm.jpg"
+    },
+    "rust_metal": {
+      "diff": "assets/textures/rust_metal/diff.jpg",
+      "nor": "assets/textures/rust_metal/nor.jpg",
+      "rough": "assets/textures/rust_metal/rough.jpg",
+      "arm": "assets/textures/rust_metal/arm.jpg"
     }
   },
   "env": {

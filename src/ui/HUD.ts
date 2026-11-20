@@ -1,24 +1,67 @@
 import * as THREE from 'three';
 import {
+  BombPhase,
+  BombSite,
   CombatantStats,
+  CtfFlag,
   DominationZone,
   GameConfig,
   KillFeedItem,
-  PingMarker
+  PingMarker,
+  Team
 } from '../types';
 import { OPERATORS } from '../config/operators';
+import { MAPS } from '../map/MapBuilder';
 import { PlayerController } from '../entities/PlayerController';
 import { BotEntity } from '../entities/BotEntity';
+
+export interface HudUpdateContext {
+  dt: number;
+  config: GameConfig;
+  player: PlayerController;
+  flashlightOn: boolean;
+  droneActive: boolean;
+  scores: { alpha: number; bravo: number };
+  timeRemaining: number;
+  bombPhase: BombPhase;
+  bombRoundNumber: number;
+  plantedSite: BombSite | null;
+  plantProgress: number;
+  bombActionPrompt: string | null;
+  reinforcementsLeft: number;
+  canReinforceWall: boolean;
+  playerCarryingFlag: boolean;
+  spectatingName: string | null;
+  stats: Map<string, CombatantStats>;
+  killFeed: KillFeedItem[];
+  domZones: DominationZone[];
+  bombSites: BombSite[];
+  ctfFlags: CtfFlag[];
+  radarRects: { x: number; z: number; w: number; d: number }[];
+  playerZone: DominationZone | null;
+  bots: BotEntity[];
+  pings: PingMarker[];
+  camera: THREE.PerspectiveCamera;
+  fpsValue: number;
+  onlinePingMs: number;
+  isOnline: boolean;
+}
 
 export class HUD {
   private elHud = document.getElementById('hud')!;
   private elScoreA = document.getElementById('score-alpha')!;
   private elScoreB = document.getElementById('score-bravo')!;
+  private elLblA = document.getElementById('lbl-team-alpha')!;
+  private elLblB = document.getElementById('lbl-team-bravo')!;
   private elPipsA = document.getElementById('pips-alpha')!;
   private elPipsB = document.getElementById('pips-bravo')!;
   private elModeLabel = document.getElementById('hud-mode-label')!;
   private elTimer = document.getElementById('hud-timer')!;
   private elDomZones = document.getElementById('hud-dom-zones')!;
+  private elCtfStrip = document.getElementById('hud-ctf-strip')!;
+  private elCtfPillA = document.getElementById('ctf-pill-a')!;
+  private elCtfPillB = document.getElementById('ctf-pill-b')!;
+  private elBombPhase = document.getElementById('hud-bomb-phase')!;
   private elHeading = document.getElementById('compass-heading')!;
   private elFloor = document.getElementById('floor-callout')!;
 
@@ -27,6 +70,7 @@ export class HUD {
   private elCapFill = document.getElementById('cap-bar-fill')!;
 
   private elKillfeed = document.getElementById('killfeed')!;
+  private elChatFeed = document.getElementById('chat-feed')!;
   private elWorldMarkers = document.getElementById('world-markers')!;
   private elCrosshair = document.getElementById('crosshair')!;
   private elHitmarker = document.getElementById('hitmarker')!;
@@ -36,6 +80,8 @@ export class HUD {
   private elBannerMain = document.getElementById('banner-main')!;
   private elBannerSub = document.getElementById('banner-sub')!;
   private elPrompt = document.getElementById('context-prompt')!;
+  private elSpecBar = document.getElementById('spectator-bar')!;
+  private elSpecName = document.getElementById('spec-target-name')!;
 
   private elOpHex = document.getElementById('hud-op-hex')!;
   private elOpName = document.getElementById('hud-op-name')!;
@@ -43,6 +89,7 @@ export class HUD {
   private elLean = document.getElementById('hud-lean')!;
   private elLight = document.getElementById('hud-light')!;
   private elRappel = document.getElementById('hud-rappel')!;
+  private elFlagCarry = document.getElementById('hud-flag-carry')!;
   private elHp = document.getElementById('hud-hp')!;
   private elHpFill = document.getElementById('hud-hp-fill')!;
   private elHpOver = document.getElementById('hud-hp-over')!;
@@ -55,13 +102,16 @@ export class HUD {
   private elSlotS = document.getElementById('slot-secondary')!;
   private elSlotG = document.getElementById('slot-gadget')!;
   private elSlotT = document.getElementById('slot-throw')!;
+  private elSlotR = document.getElementById('slot-reinf')!;
   private elSlotPName = document.getElementById('slot-p-name')!;
   private elSlotSName = document.getElementById('slot-s-name')!;
   private elSlotGName = document.getElementById('slot-g-name')!;
   private elSlotGCnt = document.getElementById('slot-g-cnt')!;
   private elSlotTName = document.getElementById('slot-t-name')!;
   private elSlotTCnt = document.getElementById('slot-t-cnt')!;
+  private elSlotRCnt = document.getElementById('slot-r-cnt')!;
   private elFps = document.getElementById('hud-fps')!;
+  private elRadarTitle = document.getElementById('radar-map-name')!;
   private radarCanvas = document.getElementById('radar-canvas') as HTMLCanvasElement;
   private radarCtx = this.radarCanvas.getContext('2d')!;
 
@@ -78,6 +128,7 @@ export class HUD {
   private elRespawnOps = document.getElementById('respawn-ops')!;
 
   private elScoreboard = document.getElementById('scoreboard')!;
+  private elSbMap = document.getElementById('sb-map-title')!;
   private elSbMode = document.getElementById('sb-mode')!;
   private elSbScoreA = document.getElementById('sb-score-a')!;
   private elSbScoreB = document.getElementById('sb-score-b')!;
@@ -97,6 +148,7 @@ export class HUD {
       this.elFxDrone.classList.add('hidden');
       this.elRespawn.classList.add('hidden');
       this.elScoreboard.classList.add('hidden');
+      this.elSpecBar.classList.add('hidden');
     }
   }
 
@@ -104,7 +156,16 @@ export class HUD {
     this.elBannerMain.textContent = title;
     this.elBannerSub.textContent = sub;
     this.elBanner.style.opacity = '1';
-    this.bannerTimer = 2.6;
+    this.bannerTimer = 2.8;
+  }
+
+  public addChatMessage(from: string, team: Team, text: string): void {
+    const el = document.createElement('div');
+    el.className = 'chat-msg';
+    el.style.borderLeftColor = team === 'alpha' ? '#38bdf8' : '#f97316';
+    el.textContent = `${from}: ${text}`;
+    this.elChatFeed.appendChild(el);
+    setTimeout(() => el.remove(), 6500);
   }
 
   public showHitmarker(headshot: boolean, killed: boolean): void {
@@ -158,6 +219,7 @@ export class HUD {
 
   public setScoreboardVisible(
     visible: boolean,
+    mapName: string,
     modeLabel: string,
     scoreA: number,
     scoreB: number,
@@ -165,13 +227,13 @@ export class HUD {
   ): void {
     this.elScoreboard.classList.toggle('hidden', !visible);
     if (!visible) return;
-
+    this.elSbMap.textContent = `BREACH // ZERO — ${mapName}`;
     this.elSbMode.textContent = modeLabel;
     this.elSbScoreA.textContent = String(scoreA);
     this.elSbScoreB.textContent = String(scoreB);
 
     const rows = Array.from(stats.values()).sort((a, b) => b.score - a.score);
-    const renderTeam = (team: 'alpha' | 'bravo') =>
+    const renderTeam = (team: Team) =>
       rows
         .filter((r) => r.team === team)
         .map(
@@ -180,29 +242,43 @@ export class HUD {
             `<td>${r.name}</td><td>${r.kills}</td><td>${r.deaths}</td><td>${r.captures}</td><td>${r.score}</td></tr>`
         )
         .join('');
-
     this.elSbBodyA.innerHTML = renderTeam('alpha');
     this.elSbBodyB.innerHTML = renderTeam('bravo');
   }
 
-  public update(
-    dt: number,
-    config: GameConfig,
-    player: PlayerController,
-    flashlightOn: boolean,
-    droneActive: boolean,
-    scores: { alpha: number; bravo: number },
-    timeRemaining: number,
-    stats: Map<string, CombatantStats>,
-    killFeed: KillFeedItem[],
-    domZones: DominationZone[],
-    playerZone: DominationZone | null,
-    bots: BotEntity[],
-    pings: PingMarker[],
-    camera: THREE.PerspectiveCamera,
-    fpsValue: number
-  ): void {
-    // Timers
+  public update(c: HudUpdateContext): void {
+    const {
+      dt,
+      config,
+      player,
+      flashlightOn,
+      droneActive,
+      scores,
+      timeRemaining,
+      bombPhase,
+      bombRoundNumber,
+      plantedSite,
+      plantProgress,
+      bombActionPrompt,
+      reinforcementsLeft,
+      canReinforceWall,
+      playerCarryingFlag,
+      spectatingName,
+      stats,
+      killFeed,
+      domZones,
+      bombSites,
+      ctfFlags,
+      radarRects,
+      playerZone,
+      bots,
+      pings,
+      camera,
+      fpsValue,
+      onlinePingMs,
+      isOnline
+    } = c;
+
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.elBanner.style.opacity = '0';
@@ -212,19 +288,26 @@ export class HUD {
       if (this.hitmarkerTimer <= 0) this.elHitmarker.style.opacity = '0';
     }
 
-    // Top bar scores & timer
+    // Team Labels (Attack/Defense in Bomb!)
+    this.elLblA.textContent = config.mode === 'bomb' ? 'ATTAQUE' : 'ALPHA';
+    this.elLblB.textContent = config.mode === 'bomb' ? 'DÉFENSE' : 'BRAVO';
     this.elScoreA.textContent = String(scores.alpha);
     this.elScoreB.textContent = String(scores.bravo);
-    this.elModeLabel.textContent =
-      config.mode === 'domination' ? 'CONQUÊTE DE ZONE · 200 PTS' : `MATCH À MORT · ${config.scoreLimitTdm} KILLS`;
+
+    const modeTitles: Record<string, string> = {
+      domination: `CONQUÊTE · ${config.scoreLimitDom} PTS`,
+      tdm: `MATCH À MORT · ${config.scoreLimitTdm} KILLS`,
+      bomb: `BOMBE R6 · 1ER À ${config.roundsToWinBomb} MANCHES`,
+      ctf: `CAPTURE DRAPEAU · 1ER À ${config.scoreLimitCtf}`
+    };
+    this.elModeLabel.textContent = modeTitles[config.mode] || config.mode.toUpperCase();
 
     const mins = Math.floor(timeRemaining / 60);
     const secs = Math.floor(timeRemaining % 60);
     this.elTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    this.elTimer.classList.toggle('urgent', timeRemaining <= 30);
+    this.elTimer.classList.toggle('urgent', timeRemaining <= 25 || bombPhase === 'planted');
 
-    // Alive pips
-    const renderPips = (team: 'alpha' | 'bravo') =>
+    const renderPips = (team: Team) =>
       Array.from(stats.values())
         .filter((s) => s.team === team)
         .map((s) => `<div class="pip ${s.alive ? 'alive' : 'dead'}"></div>`)
@@ -232,9 +315,36 @@ export class HUD {
     this.elPipsA.innerHTML = renderPips('alpha');
     this.elPipsB.innerHTML = renderPips('bravo');
 
-    // Domination pills & capture bar
+    // Mode-specific center widgets
     const isDom = config.mode === 'domination';
+    const isCtf = config.mode === 'ctf';
+    const isBomb = config.mode === 'bomb';
     this.elDomZones.classList.toggle('hidden', !isDom);
+    this.elCtfStrip.classList.toggle('hidden', !isCtf);
+    this.elBombPhase.classList.toggle('hidden', !isBomb);
+
+    if (isBomb) {
+      this.elBombPhase.classList.toggle('planted', bombPhase === 'planted');
+      this.elBombPhase.textContent =
+        bombPhase === 'prep'
+          ? `PRÉPARATION · MANCHE ${bombRoundNumber} (F5 PASSER)`
+          : bombPhase === 'planted'
+          ? `⚠ DÉSAMORCEUR POSÉ SITE ${plantedSite?.id ?? ''}`
+          : bombPhase === 'round_end'
+          ? `FIN DE MANCHE ${bombRoundNumber}`
+          : `ACTION · MANCHE ${bombRoundNumber}`;
+    }
+
+    if (isCtf && ctfFlags.length === 2) {
+      const flA = ctfFlags.find((f) => f.team === 'alpha')!;
+      const flB = ctfFlags.find((f) => f.team === 'bravo')!;
+      const fmt = (f: CtfFlag) =>
+        f.state === 'home' ? 'BASE' : f.state === 'dropped' ? `SOL (${Math.ceil(f.dropTimer)}s)` : `PRIS (${f.carrierName})`;
+      this.elCtfPillA.textContent = `⚑ ALPHA : ${fmt(flA)}`;
+      this.elCtfPillB.textContent = `⚑ BRAVO : ${fmt(flB)}`;
+    }
+
+    // Progress bar (Domination capture OR Bomb plant/defuse!)
     if (isDom) {
       for (const z of domZones) {
         const pill = this.elDomZones.querySelector(`[data-zone="${z.id}"]`) as HTMLElement | null;
@@ -251,17 +361,22 @@ export class HUD {
               : 'transparent';
         }
       }
-
-      if (playerZone && (playerZone.contested || playerZone.owner !== 'alpha')) {
+      if (playerZone && (playerZone.contested || playerZone.owner !== config.playerTeam)) {
         this.elCapWrap.classList.remove('hidden');
         this.elCapTitle.textContent = playerZone.contested
-          ? `ZONE ${playerZone.id} CONTESTÉE — ÉLIMINEZ L'OPFOR`
+          ? `ZONE ${playerZone.id} CONTESTÉE`
           : `CAPTURE ZONE ${playerZone.id} — ${playerZone.name}`;
         this.elCapFill.style.width = `${Math.round(playerZone.progress * 100)}%`;
         this.elCapFill.style.background = playerZone.contested ? '#f5c400' : '#38bdf8';
       } else {
         this.elCapWrap.classList.add('hidden');
       }
+    } else if (isBomb && plantProgress > 0.01) {
+      this.elCapWrap.classList.remove('hidden');
+      this.elCapTitle.textContent =
+        config.playerTeam === 'alpha' ? 'POSE DU DÉSAMORCEUR...' : 'DESTRUCTION DU DÉSAMORCEUR...';
+      this.elCapFill.style.width = `${Math.round(plantProgress * 100)}%`;
+      this.elCapFill.style.background = '#f5c400';
     } else {
       this.elCapWrap.classList.add('hidden');
     }
@@ -269,19 +384,19 @@ export class HUD {
     // Compass & Floor Callout
     const deg = (((-player.yaw * 180) / Math.PI) % 360 + 360) % 360;
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-    const card = dirs[Math.round(deg / 45) % 8];
-    this.elHeading.textContent = `${card} ${String(Math.round(deg)).padStart(3, '0')}°`;
+    this.elHeading.textContent = `${dirs[Math.round(deg / 45) % 8]} ${String(Math.round(deg)).padStart(3, '0')}°`;
     this.elFloor.textContent = droneActive ? 'DRONE RECON' : player.getFloorLabel();
 
     // Operator & HP
     this.elOpHex.textContent = player.operator.icon;
     this.elOpHex.style.background = player.operator.color;
-    this.elOpName.textContent = player.operator.codename;
+    this.elOpName.textContent = `${player.operator.codename}`;
     this.elStance.textContent = player.crouched ? 'ACCROUPI' : player.sprinting ? 'SPRINT' : 'DEBOUT';
     this.elLean.classList.toggle('hidden', Math.abs(player.leanCurrent) < 0.25);
     this.elLean.textContent = player.leanCurrent < 0 ? 'PENCHÉ G' : 'PENCHÉ D';
     this.elLight.classList.toggle('hidden', !flashlightOn);
     this.elRappel.classList.toggle('hidden', !player.rappelling);
+    this.elFlagCarry.classList.toggle('hidden', !playerCarryingFlag);
 
     this.elHp.textContent = String(Math.ceil(player.hp));
     const hpPct = Math.min(100, (player.hp / player.maxHp) * 100);
@@ -290,7 +405,7 @@ export class HUD {
     this.elHpFill.classList.toggle('low', player.hp <= 30);
     this.elHpOver.style.width = `${overPct}%`;
 
-    // Weapon & Ammo
+    // Weapon & Loadout
     const w = player.getCurrentWeapon();
     const ammo = player.getCurrentAmmo();
     this.elFiremode.textContent = player.reloading ? 'RECHARGEMENT...' : w.automatic ? 'AUTO' : 'SEMI';
@@ -310,21 +425,34 @@ export class HUD {
     this.elSlotTCnt.textContent = String(player.throwableCount);
     this.elSlotT.classList.toggle('empty', player.throwableCount <= 0);
 
-    // Crosshair visibility & optic overlays
+    const showReinf = isBomb && config.playerTeam === 'bravo';
+    this.elSlotR.classList.toggle('hidden', !showReinf);
+    this.elSlotRCnt.textContent = String(reinforcementsLeft);
+    this.elSlotR.classList.toggle('empty', reinforcementsLeft <= 0);
+
+    // Overlays
     const scopedThermal = !droneActive && player.ads && w.sight === 'thermal' && !player.reloading;
     const scopedAcog = !droneActive && player.ads && w.sight === 'acog' && !player.reloading;
     this.elFxThermal.classList.toggle('hidden', !scopedThermal);
     this.elFxAcog.classList.toggle('hidden', !scopedAcog);
     this.elFxDrone.classList.toggle('hidden', !droneActive);
     this.elCrosshair.style.opacity = player.ads || droneActive || !player.alive ? '0' : '1';
-
-    // Flash & Blood screen FX
     this.elFxFlash.style.opacity = String(player.flashIntensity.toFixed(3));
     const lowHpBlood = player.alive && player.hp < 35 ? (35 - player.hp) / 50 : 0;
     this.elFxBlood.style.opacity = String(Math.min(0.92, Math.max(player.bloodFlash, lowHpBlood)).toFixed(3));
 
-    // Contextual Prompt (Rappel or Low Ammo)
-    if (player.rappelling) {
+    // Spectator bar (Bomb mode)
+    this.elSpecBar.classList.toggle('hidden', !spectatingName);
+    if (spectatingName) this.elSpecName.textContent = spectatingName;
+
+    // Contextual Prompt
+    if (bombActionPrompt) {
+      this.elPrompt.classList.remove('hidden');
+      this.elPrompt.innerHTML = `<kbd>F</kbd> ${bombActionPrompt}`;
+    } else if (canReinforceWall && showReinf && reinforcementsLeft > 0) {
+      this.elPrompt.classList.remove('hidden');
+      this.elPrompt.innerHTML = `<kbd>F</kbd> RENFORCER LE MUR EN ACIER (${reinforcementsLeft} restants)`;
+    } else if (player.rappelling) {
       this.elPrompt.classList.remove('hidden');
       this.elPrompt.innerHTML =
         player.rappelT > 0.72
@@ -340,15 +468,18 @@ export class HUD {
       this.elPrompt.classList.add('hidden');
     }
 
-    // Respawn countdown
-    if (!player.alive) {
+    if (!player.alive && !spectatingName) {
       this.elRespawnSec.textContent = Math.max(0, player.respawnTimer).toFixed(1);
     }
 
-    // FPS indicator
-    this.elFps.textContent = config.showFps ? `${Math.round(fpsValue)} FPS` : '';
+    const mapMeta = MAPS.find((m) => m.id === config.mapId);
+    this.elRadarTitle.textContent = `RADAR · ${mapMeta?.name ?? 'CARTE'}`;
 
-    // Killfeed (rebuild only when changed)
+    const fpsTxt = config.showFps ? `${Math.round(fpsValue)} FPS` : '';
+    const netTxt = isOnline ? ` · ONLINE ${onlinePingMs > 0 ? `${onlinePingMs}ms` : 'HOST'}` : '';
+    this.elFps.textContent = `${fpsTxt}${netTxt}`;
+
+    // Killfeed
     const kfHash = killFeed.map((k) => `${k.killer}${k.victim}${k.time}`).join('|');
     if (kfHash !== this.lastKillfeedHash) {
       this.lastKillfeedHash = kfHash;
@@ -365,17 +496,112 @@ export class HUD {
         .join('');
     }
 
-    // Projected 3D World Markers (Domination A/B/C + Sonar Tagged Enemies + Squad Pings)
-    this.renderWorldMarkers(config, domZones, bots, pings, camera);
+    this.renderWorldMarkers(config, domZones, bombSites, ctfFlags, plantedSite, bots, pings, camera);
+    this.renderRadar(config, player, radarRects, domZones, bombSites, ctfFlags, bots, pings, camera.position);
+  }
 
-    // Tactical Minimap / Radar (COD x R6 style rotating compass radar)
-    this.renderRadar(config, player, domZones, bots, pings, camera.position);
+  private renderWorldMarkers(
+    config: GameConfig,
+    domZones: DominationZone[],
+    bombSites: BombSite[],
+    ctfFlags: CtfFlag[],
+    plantedSite: BombSite | null,
+    bots: BotEntity[],
+    pings: PingMarker[],
+    camera: THREE.PerspectiveCamera
+  ): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const now = performance.now() / 1000;
+    const html: string[] = [];
+
+    const proj = (worldPos: THREE.Vector3) => {
+      this.projVec.copy(worldPos).project(camera);
+      if (this.projVec.z > 1) return null;
+      const sx = (this.projVec.x * 0.5 + 0.5) * w;
+      const sy = (-this.projVec.y * 0.5 + 0.5) * h;
+      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) return null;
+      return { x: sx, y: sy, dist: Math.round(camera.position.distanceTo(worldPos)) };
+    };
+
+    if (config.mode === 'domination') {
+      for (const z of domZones) {
+        const p = proj(new THREE.Vector3(z.position.x, z.position.y + 1.85, z.position.z));
+        if (!p) continue;
+        const cls = `${z.owner !== 'neutral' ? z.owner : ''} ${z.contested ? 'contested' : ''}`;
+        html.push(
+          `<div class="w-marker ${cls}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+            `<div class="w-zone-dia"><span>${z.id}</span></div><div class="w-dist">${p.dist}m</div></div>`
+        );
+      }
+    }
+
+    if (config.mode === 'bomb') {
+      for (const bs of bombSites) {
+        const p = proj(new THREE.Vector3(bs.position.x, bs.position.y + 1.7, bs.position.z));
+        if (!p) continue;
+        const isPlanted = plantedSite?.id === bs.id;
+        html.push(
+          `<div class="w-marker ${isPlanted ? 'contested' : 'bravo'}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+            `<div class="w-zone-dia"><span>${bs.id}</span></div><div class="w-dist">${isPlanted ? '⚠ ' : ''}${p.dist}m</div></div>`
+        );
+      }
+    }
+
+    if (config.mode === 'ctf') {
+      for (const fl of ctfFlags) {
+        if (fl.carrierId === 'player') continue;
+        const p = proj(new THREE.Vector3(fl.position.x, fl.position.y + 2.5, fl.position.z));
+        if (!p) continue;
+        html.push(
+          `<div class="w-marker ${fl.team}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+            `<div class="w-zone-dia"><span>⚑</span></div><div class="w-dist">${fl.team.toUpperCase()} ${p.dist}m</div></div>`
+        );
+      }
+    }
+
+    // Friendly remote/bot callsign markers & sonar-tagged enemy markers!
+    for (const b of bots) {
+      if (!b.alive) continue;
+      if (b.team === config.playerTeam && b.isRemotePlayer) {
+        const p = proj(new THREE.Vector3(b.position.x, b.position.y + 2.05, b.position.z));
+        if (p && p.dist < 40) {
+          html.push(
+            `<div class="w-marker" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+              `<div class="w-ping order" style="color:#38bdf8">${b.name}</div></div>`
+          );
+        }
+      } else if (b.team !== config.playerTeam && b.taggedUntil >= now) {
+        const p = proj(new THREE.Vector3(b.position.x, b.position.y + 1.95, b.position.z));
+        if (p) {
+          html.push(
+            `<div class="w-marker" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+              `<div class="w-ping enemy">◆ ${b.name} (${p.dist}m)</div></div>`
+          );
+        }
+      }
+    }
+
+    for (const pg of pings) {
+      if (pg.expiresAt < now) continue;
+      const p = proj(new THREE.Vector3(pg.position.x, pg.position.y + 0.5, pg.position.z));
+      if (!p) continue;
+      html.push(
+        `<div class="w-marker" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+          `<div class="w-ping order">▼ ${pg.label} (${p.dist}m)</div></div>`
+      );
+    }
+
+    this.elWorldMarkers.innerHTML = html.join('');
   }
 
   private renderRadar(
     config: GameConfig,
     player: PlayerController,
+    radarRects: { x: number; z: number; w: number; d: number }[],
     domZones: DominationZone[],
+    bombSites: BombSite[],
+    ctfFlags: CtfFlag[],
     bots: BotEntity[],
     pings: PingMarker[],
     playerPos: THREE.Vector3
@@ -385,13 +611,12 @@ export class HUD {
     const H = this.radarCanvas.height;
     const cx = W * 0.5;
     const cy = H * 0.5;
-    const scale = 2.6; // pixels per meter (~30m radius visible)
+    const scale = 2.25;
 
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle range rings
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
     for (const r of [26, 52, 76]) {
@@ -400,66 +625,63 @@ export class HUD {
       ctx.stroke();
     }
 
-    // Rotate map into player-forward-up frame!
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(player.yaw);
 
-    const toRadar = (wx: number, wz: number) => ({
+    const toR = (wx: number, wz: number) => ({
       x: (wx - playerPos.x) * scale,
       y: (wz - playerPos.z) * scale
     });
 
-    // Villa Kilo Compound Footprint (X ∈ [-13, 13], Z ∈ [-10, 10])
-    const tl = toRadar(-13, -10);
+    // Dynamic Map Building Blueprint!
     ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.48)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
     ctx.lineWidth = 1.5;
-    ctx.fillRect(tl.x, tl.y, 26 * scale, 20 * scale);
-    ctx.strokeRect(tl.x, tl.y, 26 * scale, 20 * scale);
+    for (const rc of radarRects) {
+      const tl = toR(rc.x, rc.z);
+      ctx.fillRect(tl.x, tl.y, rc.w * scale, rc.d * scale);
+      ctx.strokeRect(tl.x, tl.y, rc.w * scale, rc.d * scale);
+    }
 
-    // Interior spine wall cue
-    const midTop = toRadar(0, -10);
-    ctx.strokeStyle = 'rgba(245, 196, 0, 0.25)';
-    ctx.beginPath();
-    ctx.moveTo(midTop.x, midTop.y);
-    ctx.lineTo(midTop.x, midTop.y + 20 * scale);
-    ctx.stroke();
+    const drawObjDot = (wx: number, wz: number, col: string, label: string) => {
+      const p = toR(wx, wz);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(-player.yaw);
+      ctx.fillStyle = '#070b12';
+      ctx.font = 'bold 9px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
+    };
 
-    // Domination Zones A/B/C
     if (config.mode === 'domination') {
       for (const z of domZones) {
-        const p = toRadar(z.position.x, z.position.z);
-        const col = z.contested
-          ? '#f5c400'
-          : z.owner === 'alpha'
-          ? '#38bdf8'
-          : z.owner === 'bravo'
-          ? '#f97316'
-          : '#cbd5e1';
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(-player.yaw);
-        ctx.fillStyle = '#070b12';
-        ctx.font = 'bold 9px Segoe UI';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(z.id, 0, 0.5);
-        ctx.restore();
+        const col = z.contested ? '#f5c400' : z.owner === 'alpha' ? '#38bdf8' : z.owner === 'bravo' ? '#f97316' : '#cbd5e1';
+        drawObjDot(z.position.x, z.position.z, col, z.id);
+      }
+    } else if (config.mode === 'bomb') {
+      for (const bs of bombSites) {
+        drawObjDot(bs.position.x, bs.position.z, '#facc15', bs.id);
+      }
+    } else if (config.mode === 'ctf') {
+      for (const fl of ctfFlags) {
+        drawObjDot(fl.position.x, fl.position.z, fl.team === 'alpha' ? '#38bdf8' : '#f97316', '⚑');
       }
     }
 
-    // Bots: Allied Alpha always shown; Enemy Bravo shown when firing loud OR sonar-tagged!
     const now = performance.now() / 1000;
     for (const b of bots) {
       if (!b.alive) continue;
-      const p = toRadar(b.position.x, b.position.z);
-      if (b.team === 'alpha') {
-        ctx.fillStyle = '#38bdf8';
+      const p = toR(b.position.x, b.position.z);
+      if (b.team === config.playerTeam) {
+        ctx.fillStyle = b.isRemotePlayer ? '#22c55e' : '#38bdf8';
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
         ctx.fill();
@@ -468,25 +690,12 @@ export class HUD {
         ctx.beginPath();
         ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
         ctx.fill();
-        // Up/Down elevation chevron if enemy is on a different floor!
-        const dy = b.position.y - (playerPos.y - 1.5);
-        if (Math.abs(dy) > 2.0) {
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          const dir = dy > 0 ? -1 : 1;
-          ctx.moveTo(p.x - 3, p.y + dir * 7);
-          ctx.lineTo(p.x, p.y + dir * 10);
-          ctx.lineTo(p.x + 3, p.y + dir * 7);
-          ctx.stroke();
-        }
       }
     }
 
-    // Active squad pings
     for (const pg of pings) {
       if (pg.expiresAt < now) continue;
-      const p = toRadar(pg.position.x, pg.position.z);
+      const p = toR(pg.position.x, pg.position.z);
       ctx.strokeStyle = '#f5c400';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
@@ -496,7 +705,6 @@ export class HUD {
 
     ctx.restore();
 
-    // Player center arrow + FOV cone
     ctx.fillStyle = 'rgba(245, 196, 0, 0.16)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -511,64 +719,5 @@ export class HUD {
     ctx.lineTo(cx + 4.5, cy + 5);
     ctx.closePath();
     ctx.fill();
-  }
-
-  private renderWorldMarkers(
-    config: GameConfig,
-    domZones: DominationZone[],
-    bots: BotEntity[],
-    pings: PingMarker[],
-    camera: THREE.PerspectiveCamera
-  ): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const now = performance.now() / 1000;
-    const html: string[] = [];
-
-    const projectToScreen = (worldPos: THREE.Vector3) => {
-      this.projVec.copy(worldPos).project(camera);
-      if (this.projVec.z > 1) return null; // behind camera
-      const sx = (this.projVec.x * 0.5 + 0.5) * w;
-      const sy = (-this.projVec.y * 0.5 + 0.5) * h;
-      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) return null;
-      return { x: sx, y: sy, dist: Math.round(camera.position.distanceTo(worldPos)) };
-    };
-
-    if (config.mode === 'domination') {
-      for (const z of domZones) {
-        const p = projectToScreen(new THREE.Vector3(z.position.x, z.position.y + 1.85, z.position.z));
-        if (!p) continue;
-        const cls = `${z.owner !== 'neutral' ? z.owner : ''} ${z.contested ? 'contested' : ''}`;
-        html.push(
-          `<div class="w-marker ${cls}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
-            `<div class="w-zone-dia"><span>${z.id}</span></div>` +
-            `<div class="w-dist">${p.dist}m</div></div>`
-        );
-      }
-    }
-
-    // Sonar-tagged enemies visible through walls!
-    for (const b of bots) {
-      if (!b.alive || b.team !== 'bravo' || b.taggedUntil < now) continue;
-      const p = projectToScreen(new THREE.Vector3(b.position.x, b.position.y + 1.95, b.position.z));
-      if (!p) continue;
-      html.push(
-        `<div class="w-marker" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
-          `<div class="w-ping enemy">◆ ${b.name} (${p.dist}m)</div></div>`
-      );
-    }
-
-    // Squad Tactical Pings
-    for (const pg of pings) {
-      if (pg.expiresAt < now) continue;
-      const p = projectToScreen(new THREE.Vector3(pg.position.x, pg.position.y + 0.5, pg.position.z));
-      if (!p) continue;
-      html.push(
-        `<div class="w-marker" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
-          `<div class="w-ping order">▼ ${pg.label} (${p.dist}m)</div></div>`
-      );
-    }
-
-    this.elWorldMarkers.innerHTML = html.join('');
   }
 }

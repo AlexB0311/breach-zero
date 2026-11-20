@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:;" />
-  <title>BREACH // ZERO — Tactical FPS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://*.peerjs.com wss://*.peerjs.com https://0.peerjs.com wss://0.peerjs.com;" />
+  <title>BREACH // ZERO v2.0 — Tactical FPS</title>
 </head>
 <body>
   <div id="viewport"></div>
 
-  <!-- FLASHBANG / BLOOD / THERMAL / DRONE FULLSCREEN OVERLAYS -->
+  <!-- FULLSCREEN FX OVERLAYS -->
   <div id="fx-flash"></div>
   <div id="fx-blood"></div>
   <div id="fx-thermal" class="hidden">
@@ -22,15 +22,15 @@
   <div id="fx-drone" class="hidden">
     <div class="drone-scanlines"></div>
     <div class="drone-hdr">● DRONE RECON — LIAISON CHIFFRÉE ACTIVE</div>
-    <div class="drone-controls">CLIC GAUCHE : IMPULSION SONAR · ESPACE : SAUT PNEUMATIQUE · X : QUITTER DRONE</div>
+    <div class="drone-controls">CLIC GAUCHE : SONAR · ESPACE : SAUT · X : QUITTER DRONE · F5 : PASSER PRÉPA</div>
   </div>
 
   <!-- IN-GAME HUD -->
   <div id="hud" class="hidden">
-    <!-- Top Tactical Compass & Scoreboard Strip -->
+    <!-- Top Tactical Compass & Score Strip -->
     <div id="hud-top">
       <div class="hud-team alpha">
-        <div class="team-tag">ALPHA</div>
+        <div class="team-tag" id="lbl-team-alpha">ALPHA</div>
         <div class="team-score" id="score-alpha">0</div>
         <div class="team-pips" id="pips-alpha"></div>
       </div>
@@ -43,26 +43,34 @@
           <div class="dom-pill" data-zone="B"><span>B</span><i class="fill"></i></div>
           <div class="dom-pill" data-zone="C"><span>C</span><i class="fill"></i></div>
         </div>
+        <div id="hud-ctf-strip" class="hidden">
+          <div class="ctf-pill alpha" id="ctf-pill-a">⚑ ALPHA : BASE</div>
+          <div class="ctf-pill bravo" id="ctf-pill-b">⚑ BRAVO : BASE</div>
+        </div>
+        <div id="hud-bomb-phase" class="hidden">PHASE PRÉPARATION · MANCHE 1</div>
         <div id="hud-compass"><span id="compass-heading">N 000°</span> · <span id="floor-callout">EXTÉRIEUR</span></div>
       </div>
 
       <div class="hud-team bravo">
         <div class="team-pips" id="pips-bravo"></div>
         <div class="team-score" id="score-bravo">0</div>
-        <div class="team-tag">BRAVO</div>
+        <div class="team-tag" id="lbl-team-bravo">BRAVO</div>
       </div>
     </div>
 
-    <!-- Capture Progress Bar (Domination) -->
+    <!-- Capture / Plant / Defuse Progress Bar -->
     <div id="cap-bar-wrap" class="hidden">
-      <div id="cap-bar-title">CAPTURE DE ZONE B — SALON</div>
+      <div id="cap-bar-title">CAPTURE DE ZONE B</div>
       <div id="cap-bar-track"><div id="cap-bar-fill"></div></div>
     </div>
 
     <!-- Killfeed -->
     <div id="killfeed"></div>
 
-    <!-- 3D Projected World Markers (Zones A/B/C, Sonar Pings, Squad Orders) -->
+    <!-- Online Radio Chat Feed -->
+    <div id="chat-feed"></div>
+
+    <!-- 3D Projected World Markers -->
     <div id="world-markers"></div>
 
     <!-- Center Reticle & Hitmarkers -->
@@ -72,16 +80,21 @@
     <div id="hitmarker"></div>
     <div id="dmg-indicators"></div>
 
-    <!-- Center Callout Banner (Killstreak / Zone Captured / Breach) -->
+    <!-- Center Callout Banner -->
     <div id="banner-callout">
       <div class="banner-main" id="banner-main"></div>
       <div class="banner-sub" id="banner-sub"></div>
     </div>
 
-    <!-- Contextual Prompt (Rappel / Reload / Drone / Door) -->
+    <!-- Contextual Prompt -->
     <div id="context-prompt" class="hidden"></div>
 
-    <!-- Bottom Left: Operator, HP, Armor, Stance & Tactical State -->
+    <!-- Spectator Bar (Bomb Mode when dead) -->
+    <div id="spectator-bar" class="hidden">
+      MODE SPECTATEUR · <b id="spec-target-name">ALLIÉ</b> · <kbd>ESPACE</kbd> CHANGER DE CAMÉRA
+    </div>
+
+    <!-- Bottom Left: Operator, HP & Tactical Badges -->
     <div id="hud-bl">
       <div class="op-hex" id="hud-op-hex">V</div>
       <div class="hp-panel">
@@ -91,6 +104,7 @@
           <span class="stance-badge hidden" id="hud-lean">PENCHÉ</span>
           <span class="stance-badge hidden" id="hud-light">LAMPE ON</span>
           <span class="stance-badge hidden" id="hud-rappel">RAPPEL</span>
+          <span class="stance-badge hidden flag-carry" id="hud-flag-carry">⚑ PORTEUR</span>
         </div>
         <div class="hp-row">
           <div class="hp-num" id="hud-hp">100</div>
@@ -102,7 +116,7 @@
       </div>
     </div>
 
-    <!-- Bottom Right: Weapon, Ammo, Sight, Gadget & Throwables -->
+    <!-- Bottom Right: Weapon, Ammo, Gadget, Throwables & Reinforcements -->
     <div id="hud-br">
       <div class="weapon-header">
         <span id="hud-firemode">AUTO</span>
@@ -118,103 +132,122 @@
         <div class="slot" id="slot-secondary"><kbd>2</kbd><span id="slot-s-name">M45</span></div>
         <div class="slot" id="slot-gadget"><kbd>G</kbd><span id="slot-g-name">M120</span><b id="slot-g-cnt">3</b></div>
         <div class="slot" id="slot-throw"><kbd>4</kbd><span id="slot-t-name">FLASH</span><b id="slot-t-cnt">2</b></div>
+        <div class="slot hidden" id="slot-reinf"><kbd>F</kbd><span>RENFORT</span><b id="slot-r-cnt">2</b></div>
         <div class="slot" id="slot-drone"><kbd>X</kbd><span>DRONE</span></div>
       </div>
     </div>
 
-    <!-- Tactical Minimap / Radar (Top Left) -->
+    <!-- Tactical Minimap / Radar -->
     <div id="radar-wrap">
       <canvas id="radar-canvas" width="168" height="168"></canvas>
-      <div class="radar-label">RADAR TACTIQUE</div>
+      <div class="radar-label" id="radar-map-name">RADAR · VILLA KILO</div>
     </div>
 
-    <!-- FPS & Latency Pill -->
+    <!-- FPS & Online Ping -->
     <div id="hud-fps"></div>
 
     <!-- Respawn Overlay -->
     <div id="respawn-overlay" class="hidden">
       <div class="respawn-card">
         <div class="respawn-killed">ÉLIMINÉ PAR <span id="respawn-killer">OPFOR</span></div>
-        <div class="respawn-weapon" id="respawn-weapon">R4-C · TIR À LA TÊTE</div>
+        <div class="respawn-weapon" id="respawn-weapon">R4-C</div>
         <div class="respawn-timer">REDÉPLOIEMENT DANS <b id="respawn-sec">3.0</b>s</div>
         <div class="respawn-ops" id="respawn-ops"></div>
       </div>
     </div>
 
-    <!-- Scoreboard (Hold Tab) -->
+    <!-- Scoreboard (Tab) -->
     <div id="scoreboard" class="hidden">
       <div class="sb-header">
-        <div>BREACH // ZERO — VILLA KILO</div>
+        <div id="sb-map-title">BREACH // ZERO — VILLA KILO</div>
         <div id="sb-mode">CONQUÊTE DE ZONE</div>
       </div>
       <div class="sb-grid">
         <div class="sb-col alpha">
-          <h3>TASK FORCE ALPHA <span id="sb-score-a">0</span></h3>
-          <table><thead><tr><th>OPÉRATEUR</th><th>K</th><th>D</th><th>CAP</th><th>PTS</th></tr></thead><tbody id="sb-body-a"></tbody></table>
+          <h3>ALPHA <span id="sb-score-a">0</span></h3>
+          <table><thead><tr><th>OPÉRATEUR</th><th>K</th><th>D</th><th>OBJ</th><th>PTS</th></tr></thead><tbody id="sb-body-a"></tbody></table>
         </div>
         <div class="sb-col bravo">
-          <h3>OPFOR BRAVO <span id="sb-score-b">0</span></h3>
-          <table><thead><tr><th>OPÉRATEUR</th><th>K</th><th>D</th><th>CAP</th><th>PTS</th></tr></thead><tbody id="sb-body-b"></tbody></table>
+          <h3>BRAVO <span id="sb-score-b">0</span></h3>
+          <table><thead><tr><th>OPÉRATEUR</th><th>K</th><th>D</th><th>OBJ</th><th>PTS</th></tr></thead><tbody id="sb-body-b"></tbody></table>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- CLICK TO LOCK POINTER OVERLAY -->
+  <!-- CLICK TO LOCK OVERLAY -->
   <div id="lock-overlay" class="hidden">
     <div class="lock-box">
       <div class="lock-title">CLIQUEZ POUR REPRENDRE LE CONTRÔLE</div>
-      <div class="lock-sub">ÉCHAP POUR METTRE EN PAUSE · TAB POUR LE TABLEAU DES SCORES</div>
+      <div class="lock-sub">ÉCHAP : PAUSE · TAB : SCORES · F5 : PASSER PRÉPA (BOMBE)</div>
     </div>
   </div>
 
   <!-- LOADING SCREEN -->
   <div id="loading-screen">
     <div class="ld-brand">BREACH<span>//</span>ZERO</div>
-    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR WEBGL2 & PHYSIQUE RAPIER3D...</div>
+    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V2.0...</div>
     <div class="ld-bar"><div class="ld-bar-fill" id="loading-fill"></div></div>
   </div>
 
-  <!-- MAIN MENU OVER LIVE 3D FLYBY -->
+  <!-- MAIN MENU OVER LIVE 3D MAP FLYBY -->
   <div id="main-menu" class="screen hidden">
     <div class="menu-sidebar">
       <div class="brand-block">
-        <div class="brand-eyebrow">TACTICAL CQB ENGINE · V1.0</div>
+        <div class="brand-top-row">
+          <span class="brand-eyebrow">OPERATION BLACKOUT · V2.0</span>
+          <button class="online-pill-btn" id="btn-open-online">● MULTI EN LIGNE</button>
+        </div>
         <h1 class="brand-title">BREACH<span>//</span>ZERO</h1>
-        <p class="brand-tag">DESTRUCTION MICRO-PARCELLAIRE · PBR · RAPIER3D · VILLA KILO</p>
+      </div>
+
+      <div class="menu-section">
+        <label>CARTE TACTIQUE (APERÇU 3D EN DIRECT)</label>
+        <div class="map-cards" id="menu-maps"></div>
       </div>
 
       <div class="menu-section">
         <label>MODE DE JEU</label>
-        <div class="mode-cards" id="menu-modes">
+        <div class="mode-cards-4" id="menu-modes">
           <button class="mode-card active" data-mode="domination">
-            <div class="mc-top"><span class="mc-badge">COD × R6</span><strong>CONQUÊTE DE ZONE</strong></div>
-            <p>3 zones multi-étages (A Garage · B Salon · C Bureau). Premier à 200 pts.</p>
+            <span class="mc-badge">COD × R6</span><strong>CONQUÊTE</strong>
           </button>
           <button class="mode-card" data-mode="tdm">
-            <div class="mc-top"><span class="mc-badge">5v5</span><strong>MATCH À MORT PAR ÉQUIPE</strong></div>
-            <p>Escouades tactiques Alpha vs Bravo dans la maison destructible. Premier à 35 kills.</p>
+            <span class="mc-badge">5v5</span><strong>MATCH À MORT</strong>
+          </button>
+          <button class="mode-card" data-mode="bomb">
+            <span class="mc-badge">R6 SIEGE</span><strong>BOMBE</strong>
+          </button>
+          <button class="mode-card" data-mode="ctf">
+            <span class="mc-badge">COD CTF</span><strong>DRAPEAU</strong>
           </button>
         </div>
       </div>
 
       <div class="menu-section">
-        <label>CHOIX DE L'OPÉRATEUR</label>
+        <label>OPÉRATEUR</label>
         <div class="op-grid" id="menu-operators"></div>
         <div class="op-detail-bar" id="menu-op-detail"></div>
       </div>
 
-      <div class="menu-row-2">
+      <div class="menu-row-3">
         <div class="menu-section">
-          <label>DIFFICULTÉ IA</label>
-          <div class="seg-group" id="menu-diff">
-            <button class="seg" data-v="0">RECRUE</button>
-            <button class="seg active" data-v="1">TACTIQUE</button>
-            <button class="seg" data-v="2">VÉTÉRAN</button>
+          <label>CAMP</label>
+          <div class="seg-group" id="menu-team">
+            <button class="seg active" data-v="alpha">ATTAQUE</button>
+            <button class="seg" data-v="bravo">DÉFENSE</button>
           </div>
         </div>
         <div class="menu-section">
-          <label>TAILLE ESCOUADE</label>
+          <label>IA</label>
+          <div class="seg-group" id="menu-diff">
+            <button class="seg" data-v="0">REC</button>
+            <button class="seg active" data-v="1">TAC</button>
+            <button class="seg" data-v="2">VÉT</button>
+          </div>
+        </div>
+        <div class="menu-section">
+          <label>FORMAT</label>
           <div class="seg-group" id="menu-bots">
             <button class="seg" data-v="3">3v3</button>
             <button class="seg" data-v="4">4v4</button>
@@ -233,16 +266,63 @@
     </div>
   </div>
 
+  <!-- ONLINE P2P MULTIPLAYER LOBBY MODAL -->
+  <div id="online-modal" class="screen modal hidden">
+    <div class="modal-card wide">
+      <h2>MULTIJOUEUR EN LIGNE (P2P WEBRTC)</h2>
+      <p class="modal-sub">ZÉRO SERVEUR · PARTAGEZ LE CODE SALON AVEC VOS AMIS (PC .EXE OU NAVIGATEUR)</p>
+
+      <div class="online-grid">
+        <div class="setting-row">
+          <span>Votre Pseudo</span>
+          <input type="text" id="net-player-name" class="text-inp" maxlength="16" value="ALPHA-1" />
+        </div>
+
+        <div class="online-actions">
+          <button class="btn-primary-cta" id="btn-net-host">CRÉER UN SALON (HÔTE)</button>
+          <div class="join-row">
+            <input type="text" id="net-join-code" class="text-inp" placeholder="CODE EX: BZ-4829" maxlength="10" />
+            <button class="btn-secondary" id="btn-net-join">REJOINDRE</button>
+          </div>
+        </div>
+
+        <div class="online-status-box">
+          <div id="net-status">HORS-LIGNE (SOLO / BOTS)</div>
+          <div id="net-room-row" class="hidden">
+            CODE SALON : <b id="net-room-code">BZ-0000</b>
+            <button class="mini-copy-btn" id="btn-copy-code">COPIER</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <span>Compléter les équipes avec des Bots IA</span>
+          <input type="checkbox" id="net-fill-bots" checked />
+        </div>
+
+        <div class="lobby-players-box">
+          <label>JOUEURS DANS LE SALON</label>
+          <div id="net-players-list" class="lobby-list">Aucun salon actif.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer row-btns">
+        <button class="btn-primary-cta hidden" id="btn-net-start">LANCER LA PARTIE EN LIGNE</button>
+        <button class="btn-danger hidden" id="btn-net-leave">QUITTER LE SALON</button>
+        <button class="btn-secondary" id="btn-online-close">FERMER</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PAUSE MENU -->
   <div id="pause-menu" class="screen modal hidden">
     <div class="modal-card">
       <h2>PAUSE TACTIQUE</h2>
-      <p class="modal-sub">VILLA KILO · PARTIE EN COURS</p>
+      <p class="modal-sub" id="pause-sub">PARTIE EN COURS</p>
       <div class="modal-actions-col">
         <button class="btn-primary-cta" id="btn-resume">REPRENDRE LA PARTIE</button>
         <button class="btn-secondary" id="btn-pause-settings">PARAMÈTRES</button>
         <button class="btn-secondary" id="btn-pause-controls">CONTRÔLES</button>
-        <button class="btn-secondary" id="btn-restart">RECOMMENCER LA MANCHE</button>
+        <button class="btn-secondary" id="btn-restart">RECOMMENCER</button>
         <button class="btn-danger" id="btn-quit-menu">RETOUR AU MENU PRINCIPAL</button>
       </div>
     </div>
@@ -270,7 +350,7 @@
           <div class="ctrl"><input type="range" id="cfg-vol" min="0" max="1" step="0.05" /><b id="val-vol">80%</b></div>
         </div>
         <div class="setting-row">
-          <span>Qualité Graphique (PBR / Bloom / Ombres)</span>
+          <span>Qualité Graphique</span>
           <div class="seg-group" id="cfg-qual">
             <button class="seg" data-v="0">PERF</button>
             <button class="seg" data-v="1">ÉLEVÉ</button>
@@ -280,12 +360,12 @@
         <div class="setting-row">
           <span>Disposition Clavier</span>
           <div class="seg-group" id="cfg-kb">
-            <button class="seg active" data-v="1">AZERTY (ZQSD / A-E)</button>
-            <button class="seg" data-v="0">QWERTY (WASD / Q-E)</button>
+            <button class="seg active" data-v="1">AZERTY</button>
+            <button class="seg" data-v="0">QWERTY</button>
           </div>
         </div>
         <div class="setting-row">
-          <span>Visée maintenue (sinon bascule Clic Droit)</span>
+          <span>Visée maintenue (sinon bascule)</span>
           <input type="checkbox" id="cfg-hold-ads" />
         </div>
         <div class="setting-row">
@@ -293,7 +373,7 @@
           <input type="checkbox" id="cfg-inv-y" />
         </div>
         <div class="setting-row">
-          <span>Afficher le compteur FPS</span>
+          <span>Afficher FPS & Ping</span>
           <input type="checkbox" id="cfg-fps" />
         </div>
       </div>
@@ -308,24 +388,16 @@
     <div class="modal-card wide">
       <h2>CONTRÔLES TACTIQUES</h2>
       <div class="controls-grid">
-        <kbd>Z Q S D / W A S D</kbd><span>Déplacement (compatible AZERTY & QWERTY)</span>
+        <kbd>Z Q S D / W A S D</kbd><span>Déplacement</span>
         <kbd>A / E (ou Q / E)</kbd><span>Se pencher gauche / droite (Leaning R6)</span>
-        <kbd>Maj Gauche</kbd><span>Sprinter</span>
-        <kbd>C / Ctrl</kbd><span>S'accroupir (tir plus précis + passage trous bas)</span>
-        <kbd>Espace</kbd><span>Sauter / Saut drone</span>
-        <kbd>Clic Gauche</kbd><span>Tirer / Impulsion Sonar (en mode Drone)</span>
-        <kbd>Clic Droit</kbd><span>Visée optique (Holo / ACOG / Thermique)</span>
-        <kbd>R</kbd><span>Recharger</span>
-        <kbd>1 / 2 · Molette</kbd><span>Arme Principale / Secondaire (ou Pompe)</span>
-        <kbd>V</kbd><span>Coup de mêlée (casse barricades, vitres, trous de visée)</span>
-        <kbd>G</kbd><span>Gadget d'opérateur (M120 / Masse / Impact / Stim / Drone)</span>
-        <kbd>4</kbd><span>Lancer Grenade (Frag / Flashbang / Fumigène)</span>
-        <kbd>X</kbd><span>Déployer / Piloter le Drone de reconnaissance</span>
-        <kbd>F</kbd><span>S'accrocher / Monter en Rappel sur la façade</span>
-        <kbd>L</kbd><span>Allumer / Éteindre la Lampe Torche Tactique</span>
-        <kbd>T / Clic Molette</kbd><span>Ping tactique (ordonne à votre escouade d'attaquer la position)</span>
-        <kbd>Tab</kbd><span>Tableau des scores</span>
-        <kbd>F11</kbd><span>Plein écran (version .exe)</span>
+        <kbd>Maj / C / Espace</kbd><span>Sprinter / S'accroupir / Sauter</span>
+        <kbd>Clic Gauche / Droit</kbd><span>Tirer / Visée optique (Holo, ACOG, Thermique)</span>
+        <kbd>R / 1 / 2</kbd><span>Recharger / Arme Principale / Secondaire</span>
+        <kbd>V / G / 4</kbd><span>Mêlée / Gadget Opérateur / Grenade</span>
+        <kbd>F</kbd><span>Poser ou Désamorcer Bombe · Renforcer Mur (Défense) · Rappel façade</span>
+        <kbd>X / L / T</kbd><span>Drone Sonar / Lampe Torche / Ping d'Escouade</span>
+        <kbd>F5</kbd><span>Passer la phase de préparation (Mode Bombe)</span>
+        <kbd>Tab / Échap / F11</kbd><span>Tableau des scores / Pause / Plein écran</span>
       </div>
       <div class="modal-footer">
         <button class="btn-primary-cta" id="btn-controls-close">FERMER</button>
@@ -336,12 +408,12 @@
   <!-- MATCH END OVERLAY -->
   <div id="match-end" class="screen modal hidden">
     <div class="modal-card wide center-card">
-      <div class="end-tag" id="end-mode-tag">CONQUÊTE DE ZONE TERMINÉE</div>
+      <div class="end-tag" id="end-mode-tag">PARTIE TERMINÉE</div>
       <h2 class="end-title" id="end-title">VICTOIRE</h2>
       <div class="end-scores">
-        <span class="alpha-c">ALPHA <b id="end-score-a">200</b></span>
+        <span class="alpha-c">ALPHA <b id="end-score-a">0</b></span>
         <span class="vs">—</span>
-        <span class="bravo-c"><b id="end-score-b">142</b> BRAVO</span>
+        <span class="bravo-c"><b id="end-score-b">0</b> BRAVO</span>
       </div>
       <div class="end-stats" id="end-stats"></div>
       <div class="modal-footer row-btns">

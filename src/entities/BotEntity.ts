@@ -9,11 +9,13 @@ export class BotEntity {
   public team: Team;
   public operatorId: string;
   public weapon: WeaponSpec;
+  public isRemotePlayer = false;
 
   public root: THREE.Group;
   public headHitbox: THREE.Mesh;
   public bodyHitbox: THREE.Mesh;
   public muzzleFlash: THREE.Mesh;
+  public backFlagMesh: THREE.Mesh;
 
   private leftLeg: THREE.Group;
   private rightLeg: THREE.Group;
@@ -21,6 +23,8 @@ export class BotEntity {
   private bodyPivot: THREE.Group;
 
   public position = new THREE.Vector3();
+  public netTargetPos = new THREE.Vector3();
+  public netTargetYaw = 0;
   public yaw = 0;
   public hp = 100;
   public maxHp = 100;
@@ -51,12 +55,14 @@ export class BotEntity {
     team: Team,
     operatorId: string,
     mats: MaterialLibrary,
-    scene: THREE.Scene
+    scene: THREE.Scene,
+    isRemotePlayer = false
   ) {
     this.id = id;
     this.name = name;
     this.team = team;
     this.operatorId = operatorId;
+    this.isRemotePlayer = isRemotePlayer;
     const op = getOperatorById(operatorId);
     this.weapon = op.primary;
     this.maxHp = 85 + op.armor * 15;
@@ -71,95 +77,131 @@ export class BotEntity {
     this.bodyPivot = new THREE.Group();
     this.root.add(this.bodyPivot);
 
-    // Legs (articulated hip pivots)
-    this.leftLeg = new THREE.Group();
-    this.leftLeg.position.set(-0.12, 0.82, 0);
-    const lThigh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 0.18), suitMat);
-    lThigh.position.y = -0.41;
-    lThigh.castShadow = true;
-    lThigh.userData = { botId: id, hitZone: 'limb' };
-    this.leftLeg.add(lThigh);
-    this.bodyPivot.add(this.leftLeg);
+    // Legs with knee pads & tactical boots
+    const buildLeg = (sideX: number) => {
+      const grp = new THREE.Group();
+      grp.position.set(sideX, 0.84, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.72, 0.185), suitMat);
+      leg.position.y = -0.36;
+      leg.castShadow = true;
+      leg.userData = { botId: id, hitZone: 'limb' };
+      grp.add(leg);
 
-    this.rightLeg = new THREE.Group();
-    this.rightLeg.position.set(0.12, 0.82, 0);
-    const rThigh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 0.18), suitMat);
-    rThigh.position.y = -0.41;
-    rThigh.castShadow = true;
-    rThigh.userData = { botId: id, hitZone: 'limb' };
-    this.rightLeg.add(rThigh);
-    this.bodyPivot.add(this.rightLeg);
+      const knee = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.14, 0.06), vestMat);
+      knee.position.set(0, -0.4, -0.09);
+      grp.add(knee);
 
-    // Torso & Tactical Plate Carrier
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.25), suitMat);
-    torso.position.y = 1.13;
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.16, 0.25), mats.special.tireRubber);
+      boot.position.set(0, -0.76, -0.03);
+      grp.add(boot);
+      return grp;
+    };
+
+    this.leftLeg = buildLeg(-0.125);
+    this.rightLeg = buildLeg(0.125);
+    this.bodyPivot.add(this.leftLeg, this.rightLeg);
+
+    // Torso, Plate Carrier, Magazine Pouches & Tactical Backpack
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.62, 0.26), suitMat);
+    torso.position.y = 1.14;
     torso.castShadow = true;
     torso.userData = { botId: id, hitZone: 'body' };
     this.bodyPivot.add(torso);
     this.bodyHitbox = torso;
 
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.46, 0.29), vestMat);
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.48, 0.31), vestMat);
     vest.position.y = 1.16;
     vest.userData = { botId: id, hitZone: 'body' };
     this.bodyPivot.add(vest);
 
-    // Backpack
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.14), vestMat);
-    pack.position.set(0, 1.18, 0.2);
+    // Front chest rifle magazine pouches (detail!)
+    for (const px of [-0.12, 0, 0.12]) {
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 0.06), mats.special.gunPolymer);
+      pouch.position.set(px, 1.07, -0.17);
+      this.bodyPivot.add(pouch);
+    }
+
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.16), vestMat);
+    pack.position.set(0, 1.18, 0.21);
     pack.userData = { botId: id, hitZone: 'body' };
     this.bodyPivot.add(pack);
 
-    // Team shoulder patches (clear visual silhouette IFF)
-    const patchL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.12), visorMat);
-    patchL.position.set(-0.26, 1.32, 0);
+    // Glowing Team IFF shoulder strobes
+    const patchL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.12, 0.14), visorMat);
+    patchL.position.set(-0.27, 1.32, 0);
     this.bodyPivot.add(patchL);
     const patchR = patchL.clone();
-    patchR.position.x = 0.26;
+    patchR.position.x = 0.27;
     this.bodyPivot.add(patchR);
 
-    // Head + Tactical Ballistic Helmet + Glowing Visor/NVG Goggles
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.25, 0.24), mats.special.skinTone);
+    // Carried CTF Flag visual on operator's back (hidden unless carrying enemy flag!)
+    this.backFlagMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.65, 0.95),
+      team === 'alpha' ? mats.special.flagBravo : mats.special.flagAlpha
+    );
+    this.backFlagMesh.position.set(0, 1.72, 0.42);
+    this.backFlagMesh.visible = false;
+    this.bodyPivot.add(this.backFlagMesh);
+
+    // Head + Rounded FAST Ballistic Helmet + Earpro Headset + Dual-Tube NVG Visor!
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.24, 0.23), mats.special.skinTone);
     head.position.y = 1.58;
     head.castShadow = true;
     head.userData = { botId: id, hitZone: 'head' };
     this.bodyPivot.add(head);
     this.headHitbox = head;
 
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.28), vestMat);
-    helmet.position.set(0, 1.66, 0);
-    helmet.userData = { botId: id, hitZone: 'head' };
-    this.bodyPivot.add(helmet);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.165, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      vestMat
+    );
+    dome.position.set(0, 1.63, 0.01);
+    dome.userData = { botId: id, hitZone: 'head' };
+    this.bodyPivot.add(dome);
 
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.065, 0.06), visorMat);
-    visor.position.set(0, 1.6, -0.13);
+    // Tactical headset earcups
+    for (const ex of [-0.14, 0.14]) {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 8), mats.special.gunPolymer);
+      ear.rotation.z = Math.PI / 2;
+      ear.position.set(ex, 1.59, 0.01);
+      this.bodyPivot.add(ear);
+    }
+
+    // Glowing tactical visor + dual NVG lenses
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.05), visorMat);
+    visor.position.set(0, 1.61, -0.13);
     visor.userData = { botId: id, hitZone: 'head' };
     this.bodyPivot.add(visor);
 
-    // Articulated Arms + 3D Rifle
+    // Articulated Arms + Detailed 3D Rifle with Optic
     this.armsGroup = new THREE.Group();
     this.armsGroup.position.set(0, 1.32, -0.05);
     this.bodyPivot.add(this.armsGroup);
 
-    const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), suitMat);
+    const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.44), suitMat);
     rArm.position.set(0.26, -0.05, -0.18);
     rArm.userData = { botId: id, hitZone: 'limb' };
     this.armsGroup.add(rArm);
 
-    const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), suitMat);
+    const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.44), suitMat);
     lArm.position.set(-0.2, -0.06, -0.22);
     lArm.rotation.y = 0.35;
     lArm.userData = { botId: id, hitZone: 'limb' };
     this.armsGroup.add(lArm);
 
-    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.72), gunMat);
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.095, 0.74), gunMat);
     gun.position.set(0.18, -0.04, -0.45);
     this.armsGroup.add(gun);
+
+    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.12), mats.special.gunPolymer);
+    optic.position.set(0.18, 0.035, -0.35);
+    this.armsGroup.add(optic);
 
     this.muzzleFlash = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xffe070 })
     );
-    this.muzzleFlash.position.set(0.18, -0.04, -0.85);
+    this.muzzleFlash.position.set(0.18, -0.04, -0.86);
     this.muzzleFlash.visible = false;
     this.armsGroup.add(this.muzzleFlash);
 
@@ -178,6 +220,7 @@ export class BotEntity {
 
   public spawnAt(pos: THREE.Vector3): void {
     this.position.copy(pos);
+    this.netTargetPos.copy(pos);
     this.hp = this.maxHp;
     this.alive = true;
     this.crouched = false;
@@ -185,18 +228,19 @@ export class BotEntity {
     this.respawnTimer = 0;
     this.path = [];
     this.pathIndex = 0;
+    this.backFlagMesh.visible = false;
     this.bodyPivot.rotation.set(0, 0, 0);
     this.bodyPivot.position.set(0, 0, 0);
     this.root.visible = true;
     this.root.position.copy(this.position);
   }
 
-  public kill(): void {
+  public kill(allowRespawn = true): void {
     this.alive = false;
     this.hp = 0;
-    this.respawnTimer = 4.5;
+    this.respawnTimer = allowRespawn ? 4.5 : 9999;
     this.muzzleFlash.visible = false;
-    // Dramatic fall-back death collapse
+    this.backFlagMesh.visible = false;
     this.bodyPivot.rotation.x = -Math.PI * 0.48;
     this.bodyPivot.position.y = 0.22;
   }
@@ -207,6 +251,16 @@ export class BotEntity {
   }
 
   public updateVisuals(dt: number, speed: number): void {
+    if (this.isRemotePlayer) {
+      const dist = this.position.distanceTo(this.netTargetPos);
+      if (dist > 6) this.position.copy(this.netTargetPos);
+      else this.position.lerp(this.netTargetPos, Math.min(1, dt * 16));
+      let diff = ((this.netTargetYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      this.yaw += diff * Math.min(1, dt * 16);
+      speed = Math.min(7, dist / Math.max(0.016, dt));
+    }
+
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
@@ -217,18 +271,15 @@ export class BotEntity {
       if (this.muzzleTimer <= 0) this.muzzleFlash.visible = false;
     }
 
-    // Crouch lowering
     const targetY = this.crouched ? -0.35 : 0;
     this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, targetY, dt * 10);
 
-    // Flashbang blind pose (arms raised covering eyes!)
     if (this.flashBlindTimer > 0) {
       this.armsGroup.rotation.x = THREE.MathUtils.lerp(this.armsGroup.rotation.x, 1.15, dt * 8);
     } else {
       this.armsGroup.rotation.x = THREE.MathUtils.lerp(this.armsGroup.rotation.x, 0, dt * 10);
     }
 
-    // Stride leg animation
     if (speed > 0.25) {
       this.walkPhase += dt * speed * 2.4;
       const swing = Math.sin(this.walkPhase) * 0.55;

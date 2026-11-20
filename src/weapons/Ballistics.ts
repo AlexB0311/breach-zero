@@ -10,6 +10,7 @@ export interface ShotOutcome {
   killed: boolean;
   wallbang: boolean;
   hitPoint?: THREE.Vector3;
+  endPoint?: THREE.Vector3;
 }
 
 export class Ballistics {
@@ -22,17 +23,12 @@ export class Ballistics {
     this.vfx = vfx;
   }
 
-  /**
-   * Fires a player weapon (single bullet or multi-pellet shotgun) with:
-   * - True soft-wall/barricade micro-destruction
-   * - Bullet penetration (Wallbang!) with damage scaling
-   * - Exact Head / Body / Limb hitbox detection
-   */
   public firePlayerWeapon(
     origin: THREE.Vector3,
     muzzleWorldPos: THREE.Vector3,
     forwardDir: THREE.Vector3,
     weapon: WeaponSpec,
+    shooterTeam: Team,
     isAds: boolean,
     isCrouched: boolean,
     bots: BotEntity[],
@@ -44,15 +40,14 @@ export class Ballistics {
       dir: THREE.Vector3,
       headshot: boolean,
       wallbang: boolean
-    ) => boolean // returns true if killed
+    ) => boolean
   ): ShotOutcome {
     const pellets = weapon.pellets ?? 1;
     const baseSpread = (isAds ? weapon.spreadAds : weapon.spreadHip) * (isCrouched ? 0.72 : 1.0);
 
     const summary: ShotOutcome = { headshot: false, killed: false, wallbang: false };
 
-    // Collect enemy bot meshes + destructibles + static map geometry
-    const botRoots = bots.filter((b) => b.alive && b.team === 'bravo').map((b) => b.root);
+    const botRoots = bots.filter((b) => b.alive && b.team !== shooterTeam).map((b) => b.root);
     const targets: THREE.Object3D[] = [
       ...botRoots,
       ...this.destruction.raycastTargets,
@@ -74,7 +69,7 @@ export class Ballistics {
 
       this.raycaster.set(origin, dir);
       this.raycaster.near = 0.08;
-      this.raycaster.far = 110;
+      this.raycaster.far = 115;
 
       const hits = this.raycaster.intersectObjects(targets, true);
       let dmgMult = 1.0;
@@ -87,10 +82,9 @@ export class Ballistics {
           ? hit.face.normal.clone().transformDirection(obj.matrixWorld).normalize()
           : dir.clone().negate();
 
-        // 1. Check Bot Hit
         if (obj.userData?.botId) {
           const bot = bots.find((b) => b.id === obj.userData.botId);
-          if (bot && bot.alive && bot.team === 'bravo') {
+          if (bot && bot.alive && bot.team !== shooterTeam) {
             const zone = obj.userData.hitZone as 'head' | 'body' | 'limb';
             const mult = zone === 'head' ? weapon.headshotMult : zone === 'limb' ? 0.8 : 1.0;
             const finalDmg = Math.round(weapon.damage * mult * dmgMult);
@@ -98,12 +92,12 @@ export class Ballistics {
             const killed = onDamageBot(bot, finalDmg, hit.point, dir, isHs, passedWall);
 
             summary.hitBot = bot;
+            summary.hitPoint = hit.point.clone();
             if (isHs) summary.headshot = true;
             if (killed) summary.killed = true;
             if (passedWall) summary.wallbang = true;
 
             this.vfx.spawnBloodSpray(hit.point, dir, isHs ? 20 : 12);
-            // Project blood splatter onto wall behind bot!
             this.projectBloodBehind(hit.point, dir, staticMeshes);
             endPoint = hit.point.clone();
             break;
@@ -111,7 +105,6 @@ export class Ballistics {
           continue;
         }
 
-        // 2. Check Destructible (Soft Wall Cell / Barricade Plank / Glass / Hatch / Light)
         if (obj.userData?.destructible) {
           const res = this.destruction.handleHit(
             obj,
@@ -121,7 +114,6 @@ export class Ballistics {
           );
           if (res.handled) {
             if (res.canPenetrate && weapon.penetration > 0.25) {
-              // WALLBANG! Continue ray past soft wall / barricade with reduced damage!
               dmgMult *= weapon.penetration;
               passedWall = true;
               continue;
@@ -131,7 +123,6 @@ export class Ballistics {
           }
         }
 
-        // 3. Solid World Impact (Concrete / Brick / Metal / Wood)
         const surf = obj.userData?.surface ?? 'concrete';
         this.vfx.spawnBulletHole(hit.point, normal);
         if (surf === 'metal') {
@@ -146,7 +137,7 @@ export class Ballistics {
         break;
       }
 
-      // Draw crisp glowing tracer for visible tactical feedback
+      if (p === 0) summary.endPoint = endPoint.clone();
       if (p === 0 || p % 2 === 0) {
         this.vfx.spawnTracer(muzzleWorldPos, endPoint, passedWall ? 0xff9a3c : 0xffe888);
       }

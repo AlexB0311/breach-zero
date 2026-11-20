@@ -5,7 +5,16 @@ import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { DestructionSystem } from '../destruction/DestructionSystem';
 import { VFXSystem } from '../effects/VFXSystem';
 import { AudioEngine } from '../audio/AudioEngine';
-import { Difficulty, DominationZone, GameMode, PingMarker, Team } from '../types';
+import {
+  BombPhase,
+  BombSite,
+  CtfFlag,
+  Difficulty,
+  DominationZone,
+  GameMode,
+  PingMarker,
+  Team
+} from '../types';
 
 export interface AIDamageCallbacks {
   onBotHitPlayer: (damage: number, sourcePos: THREE.Vector3, bot: BotEntity) => void;
@@ -44,12 +53,9 @@ export class TacticalAI {
     this.callbacks = callbacks;
   }
 
-  /**
-   * Alert nearby bots when gunshots or breach explosions occur.
-   */
   public notifySound(pos: THREE.Vector3, radius: number, bots: BotEntity[], sourceTeam?: Team): void {
     for (const b of bots) {
-      if (!b.alive) continue;
+      if (!b.alive || b.isRemotePlayer) continue;
       if (sourceTeam && b.team === sourceTeam) continue;
       if (b.position.distanceTo(pos) <= radius) {
         b.alertPos = pos.clone();
@@ -59,9 +65,7 @@ export class TacticalAI {
   }
 
   private hasLineOfSight(from: THREE.Vector3, to: THREE.Vector3): boolean {
-    // Smoke grenade clouds block AI sight!
     if (this.vfx.isSegmentBlockedBySmoke(from, to)) return false;
-
     const diff = to.clone().sub(from);
     const dist = diff.length();
     if (dist < 0.25) return true;
@@ -73,55 +77,86 @@ export class TacticalAI {
   private pickObjectivePosition(
     bot: BotEntity,
     mode: GameMode,
+    bombPhase: BombPhase,
+    plantedSite: BombSite | null,
     domZones: DominationZone[],
+    bombSites: BombSite[],
+    ctfFlags: CtfFlag[],
     pings: PingMarker[],
-    playerPos: THREE.Vector3
+    playerPos: THREE.Vector3,
+    playerTeam: Team
   ): THREE.Vector3 {
-    // 1. Allied squad obeys player's tactical ping!
-    if (bot.team === 'alpha') {
-      const activePing = pings.find((p) => p.team === 'alpha' && p.kind === 'order');
+    // 1. Allied bots obey player's tactical ping!
+    if (bot.team === playerTeam) {
+      const activePing = pings.find((p) => p.team === playerTeam && p.kind === 'order');
       if (activePing) return activePing.position.clone();
     }
 
-    // 2. Domination mode: smart capture / defend allocation!
+    // 2. BOMB MODE (R6 Siege)
+    if (mode === 'bomb' && bombSites.length > 0) {
+      if (plantedSite) {
+        // Everyone converges on planted site (Defenders rush to defuse, Attackers guard!)
+        return plantedSite.position.clone().add(
+          new THREE.Vector3((Math.random() - 0.5) * 3.0, 0, (Math.random() - 0.5) * 3.0)
+        );
+      }
+      if (bot.team === 'bravo') {
+        // Defenders patrol/anchor Bomb Sites A & B
+        const site = bombSites[bot.id.charCodeAt(bot.id.length - 1) % bombSites.length];
+        return site.position.clone().add(
+          new THREE.Vector3((Math.random() - 0.5) * 4.5, 0, (Math.random() - 0.5) * 4.5)
+        );
+      } else {
+        // Attackers wait outside during prep, then assault Sites A/B!
+        if (bombPhase === 'prep') return bot.position.clone();
+        const site = bombSites[Math.random() < 0.55 ? 0 : 1];
+        return site.position.clone();
+      }
+    }
+
+    // 3. CAPTURE THE FLAG (CTF)
+    if (mode === 'ctf' && ctfFlags.length === 2) {
+      const ownFlag = ctfFlags.find((f) => f.team === bot.team)!;
+      const enemyFlag = ctfFlags.find((f) => f.team !== bot.team)!;
+
+      // If this bot carries the enemy flag -> sprint home to score!
+      if (enemyFlag.carrierId === bot.id) {
+        return ownFlag.homePos.clone();
+      }
+      // If own flag is stolen or dropped -> half squad intercepts/recovers!
+      if (ownFlag.state !== 'home' && Math.random() < 0.65) {
+        return ownFlag.position.clone();
+      }
+      // Otherwise push enemy flag or escort carrier
+      return enemyFlag.position.clone().add(
+        new THREE.Vector3((Math.random() - 0.5) * 2.5, 0, (Math.random() - 0.5) * 2.5)
+      );
+    }
+
+    // 4. DOMINATION
     if (mode === 'domination' && domZones.length > 0) {
       const notOwned = domZones.filter((z) => z.owner !== bot.team);
       const contested = domZones.filter((z) => z.contested);
-
-      // Prioritize contested zones or unowned zones
       if (contested.length > 0 && Math.random() < 0.65) {
         return contested[0].position.clone();
       }
       if (notOwned.length > 0) {
-        // Pick weighted closest unowned zone so squads spread across A, B, C
-        notOwned.sort(
-          (a, b) => a.position.distanceTo(bot.position) - b.position.distanceTo(bot.position)
-        );
-        const pickIdx = Math.random() < 0.65 ? 0 : Math.floor(Math.random() * notOwned.length);
-        const z = notOwned[pickIdx];
-        return z.position.clone().add(
-          new THREE.Vector3((Math.random() - 0.5) * 3.2, 0, (Math.random() - 0.5) * 3.2)
+        notOwned.sort((a, b) => a.position.distanceTo(bot.position) - b.position.distanceTo(bot.position));
+        const pick = Math.random() < 0.65 ? 0 : Math.floor(Math.random() * notOwned.length);
+        return notOwned[pick].position.clone().add(
+          new THREE.Vector3((Math.random() - 0.5) * 3.0, 0, (Math.random() - 0.5) * 3.0)
         );
       }
-      // All zones owned -> patrol/defend random zone
       const z = domZones[Math.floor(Math.random() * domZones.length)];
-      return z.position.clone().add(
-        new THREE.Vector3((Math.random() - 0.5) * 3.5, 0, (Math.random() - 0.5) * 3.5)
-      );
+      return z.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.5, 0, (Math.random() - 0.5) * 3.5));
     }
 
-    // 3. TDM mode: investigate alert sound, sweep interior rooms, or flank player
-    if (bot.alertPos && bot.alertTimer > 0) {
-      return bot.alertPos.clone();
-    }
-
+    // 5. TDM
+    if (bot.alertPos && bot.alertTimer > 0) return bot.alertPos.clone();
     const interiorNodes = Array.from(this.nav.nodes.values()).filter((n) => n.floor !== 'ext');
-    if (bot.team === 'bravo' && Math.random() < 0.35) {
-      return playerPos.clone();
-    }
+    if (bot.team !== playerTeam && Math.random() < 0.35) return playerPos.clone();
     if (interiorNodes.length > 0) {
-      const chosen = interiorNodes[Math.floor(Math.random() * interiorNodes.length)];
-      return chosen.pos.clone();
+      return interiorNodes[Math.floor(Math.random() * interiorNodes.length)].pos.clone();
     }
     return new THREE.Vector3(0, 0, 0);
   }
@@ -130,29 +165,48 @@ export class TacticalAI {
     dt: number,
     bots: BotEntity[],
     mode: GameMode,
+    bombPhase: BombPhase,
+    plantedSite: BombSite | null,
     difficulty: Difficulty,
     domZones: DominationZone[],
+    bombSites: BombSite[],
+    ctfFlags: CtfFlag[],
     pings: PingMarker[],
     playerPos: THREE.Vector3,
     playerEye: THREE.Vector3,
-    playerAlive: boolean
+    playerAlive: boolean,
+    playerTeam: Team
   ): void {
     const diffAccuracy = difficulty === 0 ? 0.14 : difficulty === 1 ? 0.082 : 0.046;
     const diffReaction = difficulty === 0 ? 0.42 : difficulty === 1 ? 0.26 : 0.14;
     const diffDmgScale = difficulty === 0 ? 0.45 : difficulty === 1 ? 0.68 : 0.92;
+    const allowRespawn = mode !== 'bomb';
 
     for (const bot of bots) {
-      // Handle Respawn
+      // Remote human players are interpolated visually only — no AI override!
+      if (bot.isRemotePlayer) {
+        bot.updateVisuals(dt, 0);
+        continue;
+      }
+
       if (!bot.alive) {
-        bot.respawnTimer -= dt;
-        if (bot.respawnTimer <= 0) {
-          bot.spawnAt(this.callbacks.getRespawnPoint(bot.team));
+        if (allowRespawn) {
+          bot.respawnTimer -= dt;
+          if (bot.respawnTimer <= 0) {
+            bot.spawnAt(this.callbacks.getRespawnPoint(bot.team));
+          }
         }
         continue;
       }
 
       if (bot.flashBlindTimer > 0) {
         bot.flashBlindTimer = Math.max(0, bot.flashBlindTimer - dt);
+        bot.updateVisuals(dt, 0);
+        continue;
+      }
+
+      // During Bomb Prep Phase, Attackers stay outside holding perimeter
+      if (mode === 'bomb' && bombPhase === 'prep' && bot.team === 'alpha') {
         bot.updateVisuals(dt, 0);
         continue;
       }
@@ -168,41 +222,41 @@ export class TacticalAI {
       }
 
       const eye = bot.getEyePosition();
-
-      // 1. Target Acquisition (check enemy bots + player if bot is Bravo)
       let enemyTarget: { pos: THREE.Vector3; isPlayer: boolean; bot?: BotEntity; dist: number } | null = null;
-      let bestDist = 42;
+      let bestDist = 44;
 
-      if (bot.team === 'bravo' && playerAlive) {
-        const d = eye.distanceTo(playerEye);
-        if (d < bestDist && this.hasLineOfSight(eye, playerEye)) {
-          bestDist = d;
-          enemyTarget = { pos: playerEye.clone(), isPlayer: true, dist: d };
+      // No shooting during Bomb Prep Phase!
+      const combatEnabled = !(mode === 'bomb' && bombPhase === 'prep');
+
+      if (combatEnabled) {
+        if (bot.team !== playerTeam && playerAlive) {
+          const d = eye.distanceTo(playerEye);
+          if (d < bestDist && this.hasLineOfSight(eye, playerEye)) {
+            bestDist = d;
+            enemyTarget = { pos: playerEye.clone(), isPlayer: true, dist: d };
+          }
+        }
+
+        for (const other of bots) {
+          if (!other.alive || other.team === bot.team) continue;
+          const otherEye = other.getEyePosition();
+          const d = eye.distanceTo(otherEye);
+          if (d < bestDist && this.hasLineOfSight(eye, otherEye)) {
+            bestDist = d;
+            enemyTarget = { pos: otherEye, isPlayer: false, bot: other, dist: d };
+          }
         }
       }
 
-      for (const other of bots) {
-        if (!other.alive || other.team === bot.team) continue;
-        const otherEye = other.getEyePosition();
-        const d = eye.distanceTo(otherEye);
-        if (d < bestDist && this.hasLineOfSight(eye, otherEye)) {
-          bestDist = d;
-          enemyTarget = { pos: otherEye, isPlayer: false, bot: other, dist: d };
-        }
-      }
-
-      // 2. Combat Engagement vs Objective Pathfinding
       let movedSpeed = 0;
 
       if (enemyTarget) {
-        // Face target smoothly
         const dx = enemyTarget.pos.x - bot.position.x;
         const dz = enemyTarget.pos.z - bot.position.z;
         const desiredYaw = Math.atan2(-dx, -dz);
         bot.yaw = lerpAngle(bot.yaw, desiredYaw, Math.min(1, dt * 11));
         bot.crouched = enemyTarget.dist > 14 && Math.random() < 0.02 ? !bot.crouched : bot.crouched;
 
-        // Tactical combat strafe
         const right = new THREE.Vector3(Math.cos(bot.yaw), 0, -Math.sin(bot.yaw));
         const strafeStep = right.multiplyScalar(bot.strafeDir * 1.9 * dt);
         const testOrigin = new THREE.Vector3(bot.position.x, bot.position.y + 0.9, bot.position.z);
@@ -211,16 +265,8 @@ export class TacticalAI {
           movedSpeed = 1.9;
         }
 
-        // Fire burst
         if (bot.shootCooldown <= 0) {
-          this.fireBotWeapon(
-            bot,
-            eye,
-            enemyTarget,
-            diffAccuracy,
-            diffDmgScale,
-            playerEye
-          );
+          this.fireBotWeapon(bot, eye, enemyTarget, diffAccuracy, diffDmgScale, playerEye);
           if (bot.burstRemaining <= 0) {
             bot.burstRemaining = 3 + Math.floor(Math.random() * 4);
             bot.shootCooldown = diffReaction + Math.random() * 0.25;
@@ -232,15 +278,24 @@ export class TacticalAI {
       } else {
         bot.crouched = false;
 
-        // Refresh path periodically
         if (bot.repathTimer <= 0 || bot.pathIndex >= bot.path.length) {
-          const goal = this.pickObjectivePosition(bot, mode, domZones, pings, playerPos);
+          const goal = this.pickObjectivePosition(
+            bot,
+            mode,
+            bombPhase,
+            plantedSite,
+            domZones,
+            bombSites,
+            ctfFlags,
+            pings,
+            playerPos,
+            playerTeam
+          );
           bot.path = this.nav.findPath(bot.position, goal);
           bot.pathIndex = 0;
-          bot.repathTimer = 2.8 + Math.random() * 1.8;
+          bot.repathTimer = 2.6 + Math.random() * 1.6;
         }
 
-        // Follow waypoints
         if (bot.pathIndex < bot.path.length) {
           const wp = bot.path[bot.pathIndex];
           const toWp = wp.clone().sub(bot.position);
@@ -253,11 +308,10 @@ export class TacticalAI {
             const desiredYaw = Math.atan2(-toWp.x, -toWp.z);
             bot.yaw = lerpAngle(bot.yaw, desiredYaw, Math.min(1, dt * 8));
 
-            const moveSpeed = 3.85;
+            const moveSpeed = 3.95;
             const dir = toWp.clone().normalize();
             const step = dir.multiplyScalar(moveSpeed * dt);
 
-            // Check if a destructible barricade is blocking this bot -> breach it!
             const aheadOrigin = new THREE.Vector3(bot.position.x, bot.position.y + 1.0, bot.position.z);
             const horizDir = new THREE.Vector3(dir.x, 0, dir.z);
             if (horizDir.lengthSq() > 0.01) {
@@ -269,10 +323,8 @@ export class TacticalAI {
                 }
               }
 
-              // Wall-slide check so bots never clip through walls/furniture
               const wallHit = this.physics.castStaticRay(aheadOrigin, horizDir, 0.55);
               if (wallHit) {
-                // Slide along tangent perpendicular to blocking wall
                 const sideA = new THREE.Vector3(-horizDir.z, 0, horizDir.x);
                 const sideB = new THREE.Vector3(horizDir.z, 0, -horizDir.x);
                 const useDir = !this.physics.castStaticRay(aheadOrigin, sideA, 0.65) ? sideA : sideB;
@@ -286,7 +338,6 @@ export class TacticalAI {
             }
             movedSpeed = moveSpeed;
 
-            // Gently snap Y to floor/stairs below
             const down = this.physics.castStaticRay(
               new THREE.Vector3(bot.position.x, bot.position.y + 1.1, bot.position.z),
               new THREE.Vector3(0, -1, 0),
@@ -316,8 +367,6 @@ export class TacticalAI {
       bot.lastLoudShotTime = performance.now() / 1000;
     }
     const muzzle = bot.getMuzzleWorldPosition();
-
-    // Spatial occluded audio
     const occluded = !this.hasLineOfSight(muzzle, playerEye);
     this.audio.playGunshot(bot.weapon.category, bot.weapon.suppressed, muzzle, occluded);
 
@@ -337,17 +386,14 @@ export class TacticalAI {
     const endPt = eye.clone().addScaledVector(aimDir, target.dist);
     this.vfx.spawnTracer(muzzle, endPt, bot.team === 'alpha' ? 0x7dd3fc : 0xffaa55);
 
-    // Accuracy hit check against target radius
     const toTarget = target.pos.clone().sub(eye);
     const proj = toTarget.dot(aimDir);
     if (proj > 0) {
       const closest = eye.clone().addScaledVector(aimDir, proj);
       const missDist = closest.distanceTo(target.pos);
-
       if (missDist < 0.42) {
         const isHeadshot = missDist < 0.13 && Math.random() < 0.35;
         const rawDmg = Math.round(bot.weapon.damage * dmgScale * (isHeadshot ? 1.65 : 0.72));
-
         if (target.isPlayer) {
           this.callbacks.onBotHitPlayer(rawDmg, muzzle, bot);
         } else if (target.bot && target.bot.alive) {

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 
 export type Team = 'alpha' | 'bravo';
-export type GameMode = 'tdm' | 'domination';
-export type Difficulty = 0 | 1 | 2; // 0 = Recrue, 1 = Tactique, 2 = Vétéran
-export type GraphicsQuality = 0 | 1 | 2; // 0 = Performance, 1 = Élevé, 2 = Ultra
+export type GameMode = 'domination' | 'tdm' | 'bomb' | 'ctf';
+export type MapId = 'villa_kilo' | 'citadel_bank' | 'port_kraken';
+export type BombPhase = 'prep' | 'action' | 'planted' | 'round_end';
+export type OnlineRole = 'offline' | 'host' | 'client';
+export type Difficulty = 0 | 1 | 2;
+export type GraphicsQuality = 0 | 1 | 2;
 
 export type SightType = 'iron' | 'reddot' | 'holo' | 'acog' | 'thermal';
 export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'pistol';
@@ -26,9 +29,9 @@ export interface WeaponSpec {
   recoilYaw: number;
   adsFov: number;
   sight: SightType;
-  pellets?: number; // >1 for shotguns
-  penetration: number; // 0..1 wallbang capability
-  destructionPower: number; // damage dealt to soft wall cells & barricades
+  pellets?: number;
+  penetration: number;
+  destructionPower: number;
   automatic: boolean;
   suppressed?: boolean;
   color: number;
@@ -41,8 +44,8 @@ export interface OperatorSpec {
   role: string;
   icon: string;
   color: string;
-  armor: number; // 1..3 (affects max HP: 100 / 115 / 130)
-  speed: number; // 1..3
+  armor: number;
+  speed: number;
   primary: WeaponSpec;
   secondary: WeaponSpec;
   gadget: {
@@ -60,11 +63,16 @@ export interface OperatorSpec {
 
 export interface GameConfig {
   mode: GameMode;
+  mapId: MapId;
   operatorId: string;
+  playerName: string;
+  playerTeam: Team; // alpha = Attack in Bomb, bravo = Defense in Bomb
   difficulty: Difficulty;
-  botsPerTeam: number; // 3, 4, or 5 (5v5 default)
+  botsPerTeam: number;
   scoreLimitTdm: number;
   scoreLimitDom: number;
+  scoreLimitCtf: number;
+  roundsToWinBomb: number;
   sensitivity: number;
   adsSensitivity: number;
   fov: number;
@@ -84,10 +92,35 @@ export interface DominationZone {
   radius: number;
   owner: Team | 'neutral';
   capturingTeam: Team | null;
-  progress: number; // 0..1
+  progress: number;
   contested: boolean;
   ringMesh?: THREE.Mesh;
   beaconMesh?: THREE.Mesh;
+  light?: THREE.PointLight;
+}
+
+export interface BombSite {
+  id: 'A' | 'B';
+  name: string;
+  floorLabel: string;
+  position: THREE.Vector3;
+  radius: number;
+  group?: THREE.Group;
+  vialMat?: THREE.MeshStandardMaterial;
+  light?: THREE.PointLight;
+}
+
+export interface CtfFlag {
+  team: Team;
+  name: string;
+  homePos: THREE.Vector3;
+  position: THREE.Vector3;
+  state: 'home' | 'carried' | 'dropped';
+  carrierId: string | null;
+  carrierName: string | null;
+  dropTimer: number;
+  group?: THREE.Group;
+  clothMesh?: THREE.Mesh;
   light?: THREE.PointLight;
 }
 
@@ -96,8 +129,8 @@ export interface RappelAnchor {
   label: string;
   bottomPos: THREE.Vector3;
   topPos: THREE.Vector3;
-  wallNormal: THREE.Vector3; // points outward from wall
-  entryPos: THREE.Vector3; // position just inside 1st-floor window/balcony
+  wallNormal: THREE.Vector3;
+  entryPos: THREE.Vector3;
 }
 
 export interface KillFeedItem {
@@ -134,10 +167,20 @@ export interface PingMarker {
   expiresAt: number;
 }
 
-export interface HitResult {
-  point: THREE.Vector3;
-  normal: THREE.Vector3;
-  distance: number;
-  surface: 'concrete' | 'wood' | 'plaster' | 'metal' | 'glass' | 'flesh' | 'asphalt';
-  object?: THREE.Object3D;
+export interface LobbyPlayer {
+  peerId: string;
+  name: string;
+  team: Team;
+  operatorId: string;
+  isHost: boolean;
+  pingMs?: number;
+}
+
+export interface DestructionNetEvent {
+  kind: 'soft_cell' | 'barricade_plank' | 'barricade_collapse' | 'glass' | 'hatch' | 'light' | 'reinforce' | 'blast';
+  id: string;
+  subIndex?: number;
+  pos?: [number, number, number];
+  radius?: number;
+  power?: number;
 }

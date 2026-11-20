@@ -1,27 +1,30 @@
-# BREACH // ZERO — Tactical CQB FPS
+# BREACH // ZERO v2.0 — Operation Blackout
 
-FPS tactique 3D inspiré de **Rainbow Six Siege** × **Call of Duty**, construit en **TypeScript + Three.js WebGL2 (PBR / HDRI / Post-Processing) + Rapier3D WASM**, jouable en **application Windows `.exe` autonome** ou dans le navigateur.
+FPS tactique 3D inspiré de **Rainbow Six Siege** × **Call of Duty**, construit en **TypeScript + Three.js WebGL2 (16 packs PBR photo CC0, HDRI, faisceaux volumétriques, pluie) + Rapier3D WASM + Multijoueur Online WebRTC P2P**, jouable en **`.exe` Windows autonome** ou directement dans le navigateur.
 
----
-
-## Modes de jeu inclus
-
-- **Conquête de Zone (Domination — 5v5)** : 3 zones multi-étages sur **Villa Kilo** — **A (Garage Sous-sol)**, **B (Salon Atrium RDC)** et **C (Bureau Ops 1er Étage)**. Capture dynamique, état *Contesté*, radar tactique avec altitude, premier à **200 pts**.
-- **Match à Mort par Équipe (TDM — 5v5)** : Escouade **Task Force Alpha** vs **OPFOR Bravo** avec réapparition tactique, changement d'opérateur entre deux vies, séries d'éliminations et premier à **35 kills**.
-
-## Caractéristiques R6 × COD
-
-- **Destruction micro-parcellaire** :
-  - Murs mous (*soft walls*) subdivisés en grille de cellules destructibles sur ossature bois 3D → trous de visée balle par balle (*peek holes*), ouvertures de passage au fusil à pompe / masse / grenade d'impact / frag / lanceur M120, et **pénétration balistique (*wallbang*)**.
-  - Vraies ouvertures architecturales avec vitres brisables et barricades détruites planche par planche.
-  - Trappes de sol (*hatches*) entre le 1er étage, le RDC et le sous-sol.
-  - **Luminaires intérieurs destructibles** : tirez sur les néons/plafonniers pour plonger une pièce dans l'obscurité et exploitez la lampe torche tactique (`L`) ou l'optique thermique (`KALI-X`).
-- **Rappel extérieur (`F`)** : grimpez le long des façades pour attaquer directement par les fenêtres du 1er étage.
-- **6 Opérateurs tactiques** : `VIPER` (R4-C + M120 Breach + Flashbang), `ANVIL` (L85A2 ACOG + M590 Pompe + Masse + Frag), `SPECTER` (MP7 Silencieux + Impact C4 + Fumigène), `DOC-04` (MP5 ACOG + Pistolet Stim surcharge + Fumigène), `BUCK-12` (C8-SFW + M590 + Drone Sonar + Frag), `KALI-X` (OTs-03 Optique Thermique 3x + Drone + Fumigène).
-- **Rendu & Physique** : textures photo PBR CC0 (Poly Haven : Albedo + Normal + Roughness), ciel HDRI crépusculaire avec réflexions IBL, Bloom + post-processing tactique, physique **Rapier3D WASM** (rebonds de grenades, débris 3D, douilles, escaliers fluides, accroupissement réel).
-- **Audio 3D spatialisé procédural** : Web Audio API HRTF avec occlusion basse-fréquence derrière les murs, acouphène flashbang et réverbération intérieure.
+▶ **Jouer en ligne maintenant** : https://alexb0311.github.io/breach-zero/
 
 ---
+
+## 3 Cartes Tactiques Multi-Niveaux
+
+- **VILLA KILO** *(R6 House)* : Maison 3 étages (Garage sous-sol, Salon/Cuisine RDC, Chambre/Bureau Ops 1er étage) sous pluie crépusculaire, fourgons SWAT, pins et skyline.
+- **CITADEL BANK** *(R6 Bank)* : Grand Atrium en marbre à colonnes, guichets vitrés, Mezzanine exécutive panoramique, 2 trappes de sol et **Salle des Coffres souterraine** aux lingots d'or.
+- **PORT KRAKEN** *(Cargo CQB)* : Terminal portuaire industriel à conteneurs traversables, **passerelle aérienne en acier**, entrepôt 2 étages et tour de contrôle vitrée.
+
+## 4 Modes de Jeu (Solo + Bots IA ou Online P2P)
+
+- **Bombe (R6 Siege — Attaque / Défense)** : Phase de préparation (Drone Recon en Attaque / **Renforts muraux en acier `[F]`** en Défense), 1 vie par manche, pose et destruction du désamorceur (`[F]` maintenu 3,5 s), compte à rebours 40 s et caméra spectateur alliée. Premier à 3 manches.
+- **Capture de Drapeau (CTF COD)** : Drapeaux 3D flottants sur chaque base, porteur visible sur le dos + HUD + radar, chute au sol à l'élimination et renvoi à la base. Premier à 3 captures.
+- **Conquête de Zone (Domination COD × R6)** : 3 zones multi-étages (A / B / C), état *Contesté*, premier à 200 pts.
+- **Match à Mort par Équipe (TDM)** : 3v3 / 4v4 / 5v5, réapparition tactique avec changement d'opérateur, séries d'éliminations, premier à 35 kills.
+
+## Multijoueur En Ligne (WebRTC P2P — Zéro Serveur)
+
+Cliquez sur **MULTI EN LIGNE** dans le menu :
+- **Hôte** : génère un code salon court (`BZ-XXXX`), choisit la carte, le mode et le remplissage par bots IA, puis lance la partie.
+- **Rejoindre** : entrez le code `BZ-XXXX` depuis le `.exe` ou le navigateur (GitHub Pages) pour rejoindre instantanément.
+- **Destruction 100 % synchronisée** : chaque trou de visée, mur renforcé, barricade, vitre, trappe et plafonnier brisé est synchronisé en temps réel entre tous les joueurs.
 
 ## Contrôles
 
@@ -33,21 +36,20 @@ FPS tactique 3D inspiré de **Rainbow Six Siege** × **Call of Duty**, construit
 | Tirer / Viser (ADS) | `Clic Gauche` / `Clic Droit` |
 | Recharger / Armes | `R` / `1` `2` ou Molette |
 | Mêlée / Gadget / Grenade | `V` / `G` / `4` |
-| Drone Recon / Rappel / Lampe | `X` / `F` / `L` |
-| Ping d'escouade / Scores / Pause | `T` (ou Clic Molette) / `Tab` / `Échap` |
+| Bombe / Renforcer mur / Rappel | `F` |
+| Drone Sonar / Lampe / Ping Escouade | `X` / `L` / `T` (ou Clic Molette) |
+| Passer phase prépa (Bombe) | `F5` |
+| Scores / Pause / Plein écran | `Tab` / `Échap` / `F11` |
 
 ---
 
-## Lancer ou compiler
+## Compiler localement
 
 ```bash
 npm install
-npm run assets      # Télécharge les textures CC0 Poly Haven (déjà incluses)
-npm run dev         # Version web locale
-npm run start       # Lance la version desktop Electron
+npm run start       # Lance via Electron
 npm run package:win # Génère le .exe autonome dans release/BreachZero-win32-x64/
 ```
 
 ## Crédits Assets
-
-Textures PBR et environnement HDRI sous licence **CC0** fournis par [Poly Haven](https://polyhaven.com/).
+Textures PBR (16 packs) et HDRI sous licence **CC0** par [Poly Haven](https://polyhaven.com/).

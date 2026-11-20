@@ -292,6 +292,18 @@ export class PlayerController {
 
   public getFloorLabel(): string {
     const feet = this.physics.getPlayerFeetPosition();
+    if (this.config.mapId === 'citadel_bank') {
+      if (Math.abs(feet.x) > 16.2 || Math.abs(feet.z) > 12.2) return 'PARVIS BANQUE';
+      if (feet.y < -1.5) return 'SOUS-SOL · SALLE DES COFFRES';
+      if (feet.y < 2.8) return 'RDC · GRAND ATRIUM';
+      return '1ER ÉTAGE · MEZZANINE / PDG';
+    }
+    if (this.config.mapId === 'port_kraken') {
+      if (feet.y > 2.6) return 'PASSERELLE / TOUR DISPATCH';
+      if (feet.x < -8 && Math.abs(feet.z) < 12) return 'ENTREPÔT OUEST';
+      if (feet.x > 10 && Math.abs(feet.z) < 10) return 'HANGAR EST';
+      return 'COUR CARGO · CONTENEURS';
+    }
     if (Math.abs(feet.x) > 13.2 || Math.abs(feet.z) > 10.2) {
       if (feet.y < -1.2) return 'RAMPE GARAGE';
       return 'EXTÉRIEUR COUR';
