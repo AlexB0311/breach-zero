@@ -1,17 +1,64 @@
 import * as THREE from 'three';
 
 export type Team = 'alpha' | 'bravo';
-export type GameMode = 'domination' | 'tdm' | 'bomb' | 'ctf';
-export type MapId = 'villa_kilo' | 'citadel_bank' | 'port_kraken';
+export type GameMode = 'domination' | 'tdm' | 'bomb' | 'ctf' | 'hardpoint' | 'gungame';
+export type MapId = 'villa_kilo' | 'citadel_bank' | 'port_kraken' | 'alpine_chalet' | 'metro_labs';
 export type BombPhase = 'prep' | 'action' | 'planted' | 'round_end';
 export type OnlineRole = 'offline' | 'host' | 'client';
 export type Difficulty = 0 | 1 | 2;
 export type GraphicsQuality = 0 | 1 | 2;
 
 export type SightType = 'iron' | 'reddot' | 'holo' | 'acog' | 'thermal';
-export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'pistol';
-export type GadgetType = 'breach_launcher' | 'hammer' | 'impact_grenade' | 'stim' | 'drone';
+export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol';
+export type GadgetType =
+  | 'breach_launcher'
+  | 'hammer'
+  | 'impact_grenade'
+  | 'stim'
+  | 'drone'
+  | 'thermite'
+  | 'heartbeat'
+  | 'prox_mine'
+  | 'adrenaline';
 export type ThrowableType = 'frag' | 'flash' | 'smoke';
+
+export type OpticAttachment = 'default' | 'iron' | 'reddot' | 'holo' | 'acog' | 'thermal';
+export type MuzzleAttachment = 'standard' | 'compensator' | 'suppressor' | 'heavy_barrel';
+export type GripAttachment = 'none' | 'vertical' | 'angled' | 'laser';
+export type MagAttachment = 'standard' | 'extended' | 'fast';
+export type CamoId = 'carbon' | 'arctic' | 'desert' | 'crimson' | 'emerald' | 'cyber' | 'gold';
+
+export interface WeaponCustomization {
+  optic: OpticAttachment;
+  muzzle: MuzzleAttachment;
+  grip: GripAttachment;
+  mag: MagAttachment;
+  camo: CamoId;
+}
+
+export interface CustomLoadout {
+  id: string;
+  name: string;
+  operatorId: string;
+  primaryId: string;
+  secondaryId: string;
+  gadgetOverride?: GadgetType;
+  throwableType: ThrowableType;
+  primaryCustom: WeaponCustomization;
+  secondaryCustom: WeaponCustomization;
+}
+
+export interface PlayerProfile {
+  xp: number;
+  kills: number;
+  deaths: number;
+  headshots: number;
+  wallbangs: number;
+  wins: number;
+  matches: number;
+  captures: number;
+  cellsDestroyed: number;
+}
 
 export interface WeaponSpec {
   id: string;
@@ -28,12 +75,17 @@ export interface WeaponSpec {
   recoilPitch: number;
   recoilYaw: number;
   adsFov: number;
+  adsSpeed?: number; // multiplier (default 1.0)
   sight: SightType;
   pellets?: number;
   penetration: number;
   destructionPower: number;
   automatic: boolean;
   suppressed?: boolean;
+  hasLaser?: boolean;
+  hasForegrip?: boolean;
+  extendedMag?: boolean;
+  camoId?: CamoId;
   color: number;
   accentColor: number;
 }
@@ -42,10 +94,12 @@ export interface OperatorSpec {
   id: string;
   codename: string;
   role: string;
+  faction: 'ASSAUT' | 'TACTIQUE';
+  bio: string;
   icon: string;
   color: string;
-  armor: number;
-  speed: number;
+  armor: number; // 1..3 (100 / 115 / 135 HP)
+  speed: number; // 1..3
   primary: WeaponSpec;
   secondary: WeaponSpec;
   gadget: {
@@ -65,13 +119,15 @@ export interface GameConfig {
   mode: GameMode;
   mapId: MapId;
   operatorId: string;
+  activeLoadoutId: string;
   playerName: string;
-  playerTeam: Team; // alpha = Attack in Bomb, bravo = Defense in Bomb
+  playerTeam: Team;
   difficulty: Difficulty;
   botsPerTeam: number;
   scoreLimitTdm: number;
   scoreLimitDom: number;
   scoreLimitCtf: number;
+  scoreLimitHardpoint: number;
   roundsToWinBomb: number;
   sensitivity: number;
   adsSensitivity: number;
@@ -82,6 +138,7 @@ export interface GameConfig {
   holdAds: boolean;
   showFps: boolean;
   azerty: boolean;
+  crosshairColor: string;
 }
 
 export interface DominationZone {
@@ -97,6 +154,14 @@ export interface DominationZone {
   ringMesh?: THREE.Mesh;
   beaconMesh?: THREE.Mesh;
   light?: THREE.PointLight;
+}
+
+export interface HardpointSpot {
+  id: string;
+  name: string;
+  floorLabel: string;
+  position: THREE.Vector3;
+  radius: number;
 }
 
 export interface BombSite {
@@ -156,6 +221,7 @@ export interface CombatantStats {
   deaths: number;
   captures: number;
   score: number;
+  gunGameTier?: number;
 }
 
 export interface PingMarker {
@@ -172,6 +238,7 @@ export interface LobbyPlayer {
   name: string;
   team: Team;
   operatorId: string;
+  weaponName?: string;
   isHost: boolean;
   pingMs?: number;
 }

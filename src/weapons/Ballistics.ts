@@ -17,6 +17,7 @@ export class Ballistics {
   private raycaster = new THREE.Raycaster();
   private destruction: DestructionSystem;
   private vfx: VFXSystem;
+  private shotCounter = 0;
 
   constructor(destruction: DestructionSystem, vfx: VFXSystem) {
     this.destruction = destruction;
@@ -40,14 +41,18 @@ export class Ballistics {
       dir: THREE.Vector3,
       headshot: boolean,
       wallbang: boolean
-    ) => boolean
+    ) => boolean,
+    isFfa = false
   ): ShotOutcome {
+    this.shotCounter++;
     const pellets = weapon.pellets ?? 1;
     const baseSpread = (isAds ? weapon.spreadAds : weapon.spreadHip) * (isCrouched ? 0.72 : 1.0);
 
     const summary: ShotOutcome = { headshot: false, killed: false, wallbang: false };
 
-    const botRoots = bots.filter((b) => b.alive && b.team !== shooterTeam).map((b) => b.root);
+    this.vfx.spawnMuzzleSmoke(muzzleWorldPos, forwardDir);
+
+    const botRoots = bots.filter((b) => b.alive && (isFfa || b.team !== shooterTeam)).map((b) => b.root);
     const targets: THREE.Object3D[] = [
       ...botRoots,
       ...this.destruction.raycastTargets,
@@ -84,7 +89,7 @@ export class Ballistics {
 
         if (obj.userData?.botId) {
           const bot = bots.find((b) => b.id === obj.userData.botId);
-          if (bot && bot.alive && bot.team !== shooterTeam) {
+          if (bot && bot.alive && (isFfa || bot.team !== shooterTeam)) {
             const zone = obj.userData.hitZone as 'head' | 'body' | 'limb';
             const mult = zone === 'head' ? weapon.headshotMult : zone === 'limb' ? 0.8 : 1.0;
             const finalDmg = Math.round(weapon.damage * mult * dmgMult);
@@ -138,8 +143,13 @@ export class Ballistics {
       }
 
       if (p === 0) summary.endPoint = endPoint.clone();
-      if (p === 0 || p % 2 === 0) {
-        this.vfx.spawnTracer(muzzleWorldPos, endPoint, passedWall ? 0xff9a3c : 0xffe888);
+      // Realistic tracer discipline: NONE for suppressed weapons, 1-in-3 for full-auto, subtle & thin!
+      const allowTracer =
+        !weapon.suppressed &&
+        p === 0 &&
+        (passedWall || (weapon.automatic ? this.shotCounter % 3 === 0 : this.shotCounter % 2 === 0));
+      if (allowTracer) {
+        this.vfx.spawnTracer(muzzleWorldPos, endPoint, passedWall ? 0xff9a3c : 0xffe49e, true);
       }
     }
 

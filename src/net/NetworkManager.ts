@@ -10,6 +10,7 @@ import {
 
 export type NetMessage =
   | { type: 'hello'; name: string; operatorId: string; team: Team }
+  | { type: 'switch_team'; peerId: string; team: Team }
   | {
       type: 'lobby_state';
       roomCode: string;
@@ -238,6 +239,26 @@ export class NetworkManager {
     this.broadcast(msg);
   }
 
+  public requestSwitchTeam(team: Team): void {
+    if (this.role === 'host') {
+      const me = this.players.find((p) => p.peerId === this.myPeerId);
+      if (me) {
+        me.team = team;
+        this.emitLobbyUpdate();
+      }
+    } else if (this.role === 'client' && this.hostConn?.open) {
+      this.hostConn.send({ type: 'switch_team', peerId: this.myPeerId, team } satisfies NetMessage);
+    }
+  }
+
+  public sendChat(from: string, team: Team, text: string): void {
+    const clean = text.trim().slice(0, 110);
+    if (!clean) return;
+    const msg: NetMessage = { type: 'chat', from, team, text: clean };
+    this.send(msg);
+    this.cb.onChat(from, team, clean);
+  }
+
   public send(msg: NetMessage): void {
     if (this.role === 'host') {
       this.broadcast(msg);
@@ -291,6 +312,12 @@ export class NetworkManager {
           isHost: false
         });
         this.emitLobbyUpdate();
+      } else if (msg.type === 'switch_team') {
+        const p = this.players.find((pl) => pl.peerId === conn.peer);
+        if (p) {
+          p.team = msg.team;
+          this.emitLobbyUpdate();
+        }
       } else if (msg.type === 'ping') {
         conn.send({ type: 'pong', ts: msg.ts } satisfies NetMessage);
       } else {

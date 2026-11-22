@@ -12,10 +12,11 @@ const TacticalScreenShader = {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uChromatic: { value: 0 },
-    uVignette: { value: 0.26 },
-    uGrain: { value: 0.02 },
+    uVignette: { value: 0.24 },
+    uGrain: { value: 0.018 },
     uThermal: { value: 0 },
-    uDrone: { value: 0 }
+    uDrone: { value: 0 },
+    uAdrenaline: { value: 0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -32,6 +33,7 @@ const TacticalScreenShader = {
     uniform float uGrain;
     uniform float uThermal;
     uniform float uDrone;
+    uniform float uAdrenaline;
     varying vec2 vUv;
 
     float rand(vec2 co) {
@@ -42,20 +44,24 @@ const TacticalScreenShader = {
       vec2 center = vUv - 0.5;
       float dist = length(center);
 
-      float ca = (0.0004 + uChromatic * 0.01) * dist;
+      float ca = (0.00035 + (uChromatic + uAdrenaline * 0.35) * 0.01) * dist;
       vec3 col;
       col.r = min(texture2D(tDiffuse, vUv + center * ca).r, 1.85);
       col.g = min(texture2D(tDiffuse, vUv).g, 1.85);
       col.b = min(texture2D(tDiffuse, vUv - center * ca).b, 1.85);
 
-      // Tactical cinematic split-tone (cool steel shadows + warm amber highlights)
+      // Photoreal split-tone color grading (crisp slate shadows + warm natural highlights)
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      vec3 shadowTint = vec3(0.92, 0.96, 1.06);
-      vec3 hiTint = vec3(1.04, 1.00, 0.95);
-      col *= mix(shadowTint, hiTint, smoothstep(0.15, 0.78, luma));
+      vec3 shadowTint = vec3(0.93, 0.97, 1.05);
+      vec3 hiTint = vec3(1.04, 1.01, 0.96);
+      col *= mix(shadowTint, hiTint, smoothstep(0.14, 0.76, luma));
 
-      // Subtle S-curve contrast pop
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.16);
+      // Gentle filmic micro-contrast S-curve
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.14);
+
+      if (uAdrenaline > 0.01) {
+        col = mix(col, col * vec3(1.08, 1.04, 1.18), uAdrenaline * 0.45);
+      }
 
       if (uThermal > 0.01) {
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -77,18 +83,24 @@ const TacticalScreenShader = {
       col += n;
 
       float vig = smoothstep(0.95, 0.26, dist * (1.0 + uVignette));
-      col *= mix(1.0, vig, 0.48);
+      col *= mix(1.0, vig, 0.45);
 
       gl_FragColor = vec4(col, 1.0);
     }
   `
 };
 
+interface LoadedHdri {
+  bg: THREE.DataTexture;
+  env: THREE.Texture;
+}
+
 export class GameRenderer {
   public scene: THREE.Scene;
   public camera: THREE.PerspectiveCamera;
   public renderer: THREE.WebGLRenderer;
   public composer: EffectComposer | null = null;
+  public renderPass: RenderPass | null = null;
   public bloomPass: UnrealBloomPass | null = null;
   public tacticalPass: ShaderPass | null = null;
   public quality: GraphicsQuality = 2;
@@ -97,8 +109,15 @@ export class GameRenderer {
   public rimLight!: THREE.DirectionalLight;
   public gpuName = 'WebGL2 GPU';
 
+  // Dedicated isolated 3D Armory Showcase Scene (ZERO main-scene shader recompiles, instant 0ms switch!)
+  public armoryScene: THREE.Scene;
+  public armoryGroup: THREE.Group;
+  public armoryWeaponAnchor: THREE.Group;
+  private armoryActive = false;
+
   private container: HTMLElement;
   private pmremGenerator: THREE.PMREMGenerator;
+  private hdris = new Map<string, LoadedHdri>();
 
   constructor(container: HTMLElement, fov = 84, quality: GraphicsQuality = 2) {
     this.container = container;
@@ -106,13 +125,13 @@ export class GameRenderer {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x09101d);
-    this.scene.fog = new THREE.FogExp2(0x0a111e, 0.0115);
+    this.scene.fog = new THREE.FogExp2(0x0a111e, 0.011);
 
     this.camera = new THREE.PerspectiveCamera(
       fov,
       window.innerWidth / window.innerHeight,
       0.04,
-      200
+      220
     );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
@@ -126,7 +145,7 @@ export class GameRenderer {
     this.renderer.setPixelRatio(this.getTargetPixelRatio(quality));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = quality > 0;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -150,8 +169,65 @@ export class GameRenderer {
     this.pmremGenerator.compileEquirectangularShader();
 
     this.setupLighting();
-    this.rebuildPostProcessing();
 
+    // Build isolated AAA Dark Studio Showcase Scene for live 3D rotating Gunsmith preview!
+    this.armoryScene = new THREE.Scene();
+    this.armoryScene.background = new THREE.Color(0x060a12);
+
+    this.armoryGroup = new THREE.Group();
+    this.armoryScene.add(this.armoryGroup);
+
+    const studioWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.8, 4.8, 4.5, 32, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x070c16, roughness: 0.78, metalness: 0.35, side: THREE.BackSide })
+    );
+    studioWall.position.y = 0.8;
+    this.armoryGroup.add(studioWall);
+
+    const floor = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.6, 4.6, 0.18, 36),
+      new THREE.MeshStandardMaterial({ color: 0x0c1320, roughness: 0.28, metalness: 0.75 })
+    );
+    floor.position.y = -0.58;
+    this.armoryGroup.add(floor);
+
+    const pedBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.92, 1.06, 0.12, 36),
+      new THREE.MeshStandardMaterial({ color: 0x161f2e, roughness: 0.35, metalness: 0.82 })
+    );
+    pedBase.position.y = -0.44;
+    this.armoryGroup.add(pedBase);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.94, 1.02, 48),
+      new THREE.MeshBasicMaterial({ color: 0xf5c400, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.37;
+    this.armoryGroup.add(ring);
+
+    const neonBar = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.05, 0.14),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    neonBar.position.set(0, 1.15, -1.25);
+    this.armoryGroup.add(neonBar);
+
+    this.armoryScene.add(new THREE.HemisphereLight(0xaad4ff, 0x161a24, 0.85));
+    const keyL = new THREE.PointLight(0xffffff, 26, 12);
+    keyL.position.set(1.4, 1.25, 1.9);
+    this.armoryScene.add(keyL);
+    const rimL = new THREE.PointLight(0xffb042, 20, 12);
+    rimL.position.set(-1.9, 0.8, -1.3);
+    this.armoryScene.add(rimL);
+    const coolFill = new THREE.PointLight(0x38bdf8, 15, 12);
+    coolFill.position.set(0.0, 1.1, -1.2);
+    this.armoryScene.add(coolFill);
+
+    this.armoryWeaponAnchor = new THREE.Group();
+    this.armoryGroup.add(this.armoryWeaponAnchor);
+
+    this.rebuildPostProcessing();
     window.addEventListener('resize', this.onResize);
   }
 
@@ -162,17 +238,17 @@ export class GameRenderer {
   }
 
   private setupLighting(): void {
-    this.hemiLight = new THREE.HemisphereLight(0x5a79a6, 0x161412, 0.48);
+    this.hemiLight = new THREE.HemisphereLight(0x6384b5, 0x161412, 0.52);
     this.scene.add(this.hemiLight);
 
-    this.moonLight = new THREE.DirectionalLight(0xb2cef4, 1.2);
+    this.moonLight = new THREE.DirectionalLight(0xb8d4f8, 1.25);
     this.moonLight.position.set(28, 46, 24);
     this.moonLight.castShadow = this.quality > 0;
     const mapSize = this.quality === 2 ? 2048 : 1024;
     this.moonLight.shadow.mapSize.set(mapSize, mapSize);
     this.moonLight.shadow.camera.near = 6;
-    this.moonLight.shadow.camera.far = 120;
-    const d = 38;
+    this.moonLight.shadow.camera.far = 125;
+    const d = 40;
     this.moonLight.shadow.camera.left = -d;
     this.moonLight.shadow.camera.right = d;
     this.moonLight.shadow.camera.top = d;
@@ -181,50 +257,95 @@ export class GameRenderer {
     this.moonLight.shadow.normalBias = 0.03;
     this.scene.add(this.moonLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xe6985e, 0.36);
+    this.rimLight = new THREE.DirectionalLight(0xe6985e, 0.38);
     this.rimLight.position.set(-34, 16, -26);
     this.scene.add(this.rimLight);
   }
 
+  public async loadEnvironmentHDRIs(): Promise<void> {
+    const loader = new HDRLoader();
+    const list = [
+      { key: 'dusk', url: './assets/env/dusk_sky.hdr' },
+      { key: 'winter', url: './assets/env/winter_sky.hdr' },
+      { key: 'overcast', url: './assets/env/overcast_sky.hdr' }
+    ];
+    await Promise.all(
+      list.map(async (item) => {
+        try {
+          const hdr = await loader.loadAsync(item.url);
+          hdr.mapping = THREE.EquirectangularReflectionMapping;
+          const envRT = this.pmremGenerator.fromEquirectangular(hdr);
+          this.hdris.set(item.key, { bg: hdr, env: envRT.texture });
+        } catch {
+          // ignore
+        }
+      })
+    );
+    this.applyMapAtmosphere('villa_kilo');
+  }
+
   public applyMapAtmosphere(mapId: MapId): void {
+    const setHdri = (key: string, envInt: number, bgInt: number) => {
+      const h = this.hdris.get(key) || this.hdris.get('dusk');
+      if (h) {
+        this.scene.environment = h.env;
+        this.scene.environmentIntensity = envInt;
+        this.scene.background = h.bg;
+        this.scene.backgroundBlurriness = 0.035;
+        this.scene.backgroundIntensity = bgInt;
+        this.armoryScene.environment = h.env;
+        this.armoryScene.environmentIntensity = 0.95;
+      }
+    };
+
     if (mapId === 'villa_kilo') {
-      this.scene.fog = new THREE.FogExp2(0x0b1322, 0.0115);
+      setHdri('dusk', 0.36, 0.54);
+      this.scene.fog = new THREE.FogExp2(0x0b1322, 0.0105);
       this.hemiLight.color.setHex(0x5b7aa8);
       this.moonLight.color.setHex(0xb4d0f8);
-      this.moonLight.intensity = 1.2;
+      this.moonLight.intensity = 1.22;
       this.rimLight.color.setHex(0xe89658);
-      this.renderer.toneMappingExposure = 0.96;
+      this.renderer.toneMappingExposure = 0.98;
     } else if (mapId === 'citadel_bank') {
-      this.scene.fog = new THREE.FogExp2(0x090f1a, 0.0085);
+      setHdri('dusk', 0.4, 0.58);
+      this.scene.fog = new THREE.FogExp2(0x090f1a, 0.008);
       this.hemiLight.color.setHex(0x6d8bb8);
       this.moonLight.color.setHex(0xd6e6ff);
-      this.moonLight.intensity = 1.3;
+      this.moonLight.intensity = 1.32;
       this.rimLight.color.setHex(0xffc988);
       this.renderer.toneMappingExposure = 1.0;
+    } else if (mapId === 'alpine_chalet') {
+      setHdri('winter', 0.52, 0.72);
+      this.scene.fog = new THREE.FogExp2(0x162233, 0.0095);
+      this.hemiLight.color.setHex(0x8bb6df);
+      this.moonLight.color.setHex(0xdeeeff);
+      this.moonLight.intensity = 1.45;
+      this.rimLight.color.setHex(0xffb570);
+      this.renderer.toneMappingExposure = 0.96;
+    } else if (mapId === 'metro_labs') {
+      setHdri('overcast', 0.34, 0.45);
+      this.scene.fog = new THREE.FogExp2(0x091217, 0.011);
+      this.hemiLight.color.setHex(0x5a808d);
+      this.moonLight.color.setHex(0xbce2ee);
+      this.moonLight.intensity = 1.1;
+      this.rimLight.color.setHex(0x38bdf8);
+      this.renderer.toneMappingExposure = 1.02;
     } else {
-      // Port Kraken — atmospheric teal/amber industrial shipyard fog
-      this.scene.fog = new THREE.FogExp2(0x0a161c, 0.0125);
-      this.hemiLight.color.setHex(0x4b7c8a);
-      this.moonLight.color.setHex(0x9bd6e8);
-      this.moonLight.intensity = 1.15;
+      // Port Kraken
+      setHdri('overcast', 0.42, 0.56);
+      this.scene.fog = new THREE.FogExp2(0x0b171d, 0.011);
+      this.hemiLight.color.setHex(0x568899);
+      this.moonLight.color.setHex(0xaddceb);
+      this.moonLight.intensity = 1.24;
       this.rimLight.color.setHex(0xff9c48);
-      this.renderer.toneMappingExposure = 0.98;
+      this.renderer.toneMappingExposure = 1.0;
     }
   }
 
-  public async loadEnvironmentHDRI(): Promise<void> {
-    try {
-      const loader = new HDRLoader();
-      const hdr = await loader.loadAsync('./assets/env/dusk_sky.hdr');
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const envRT = this.pmremGenerator.fromEquirectangular(hdr);
-      this.scene.environment = envRT.texture;
-      this.scene.environmentIntensity = 0.34;
-      this.scene.background = hdr;
-      this.scene.backgroundBlurriness = 0.04;
-      this.scene.backgroundIntensity = 0.52;
-    } catch {
-      this.scene.background = new THREE.Color(0x0b1322);
+  public setArmoryStudioMode(active: boolean, _mapId?: MapId): void {
+    this.armoryActive = active;
+    if (this.renderPass) {
+      this.renderPass.scene = active ? this.armoryScene : this.scene;
     }
   }
 
@@ -232,30 +353,28 @@ export class GameRenderer {
     if (this.composer) {
       this.composer.dispose();
       this.composer = null;
+      this.renderPass = null;
       this.bloomPass = null;
       this.tacticalPass = null;
     }
-
     if (this.quality === 0) return;
 
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const rt = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType
-    });
-
+    const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType });
     const composer = new EffectComposer(this.renderer, rt);
     composer.setPixelRatio(this.getTargetPixelRatio(this.quality));
     composer.setSize(width, height);
 
-    const renderPass = new RenderPass(this.scene, this.camera);
-    composer.addPass(renderPass);
+    const rPass = new RenderPass(this.armoryActive ? this.armoryScene : this.scene, this.camera);
+    composer.addPass(rPass);
+    this.renderPass = rPass;
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(Math.floor(width * 0.5), Math.floor(height * 0.5)),
-      this.quality === 2 ? 0.2 : 0.14,
-      0.35,
-      1.18
+      this.quality === 2 ? 0.19 : 0.13,
+      0.34,
+      1.2
     );
     composer.addPass(bloom);
     this.bloomPass = bloom;
@@ -264,9 +383,7 @@ export class GameRenderer {
     composer.addPass(tactical);
     this.tacticalPass = tactical;
 
-    const output = new OutputPass();
-    composer.addPass(output);
-
+    composer.addPass(new OutputPass());
     this.composer = composer;
   }
 
@@ -289,19 +406,23 @@ export class GameRenderer {
     chromatic: number;
     thermal: number;
     drone: number;
+    adrenaline?: number;
   }): void {
     if (!this.tacticalPass) return;
     this.tacticalPass.uniforms.uTime.value = opts.time;
     this.tacticalPass.uniforms.uChromatic.value = opts.chromatic;
     this.tacticalPass.uniforms.uThermal.value = opts.thermal;
     this.tacticalPass.uniforms.uDrone.value = opts.drone;
+    this.tacticalPass.uniforms.uAdrenaline.value = opts.adrenaline ?? 0;
   }
 
   public render(): void {
+    const targetScene = this.armoryActive ? this.armoryScene : this.scene;
     if (this.composer && this.quality > 0) {
+      if (this.renderPass) this.renderPass.scene = targetScene;
       this.composer.render();
     } else {
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(targetScene, this.camera);
     }
   }
 
@@ -311,8 +432,6 @@ export class GameRenderer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    if (this.composer) {
-      this.composer.setSize(w, h);
-    }
+    if (this.composer) this.composer.setSize(w, h);
   };
 }

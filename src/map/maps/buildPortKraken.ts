@@ -149,6 +149,11 @@ export function buildPortKraken(ctx: MapContext, nav: NavGraph): MapBuildOutput 
   ctx.registerCtfFlag('alpha', 'DRAPEAU ALPHA (QUAI SUD)', new THREE.Vector3(0, 0, 24.5));
   ctx.registerCtfFlag('bravo', 'DRAPEAU BRAVO (QUAI NORD)', new THREE.Vector3(0, 0, -24.5));
 
+  ctx.registerHardpointSpot('hp_1', 'CONTENEUR CENTRAL', 'COUR CARGO', new THREE.Vector3(0.0, 0.04, 0.0), 4.2);
+  ctx.registerHardpointSpot('hp_2', 'TOUR DISPATCH', '1ER ÉTAGE', new THREE.Vector3(-12.5, 3.84, -5.0), 3.8);
+  ctx.registerHardpointSpot('hp_3', 'HANGAR EST', 'RDC', new THREE.Vector3(14.5, 0.04, -4.5), 4.0);
+  ctx.registerHardpointSpot('hp_4', 'HANGAR OUEST', 'RDC', new THREE.Vector3(-13.5, 0.04, 5.0), 4.0);
+
   const rappelAnchors: RappelAnchor[] = [
     {
       id: 'pk_rap_1',

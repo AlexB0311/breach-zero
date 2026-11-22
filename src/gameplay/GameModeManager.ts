@@ -7,17 +7,20 @@ import {
   DominationZone,
   GameConfig,
   GameMode,
+  HardpointSpot,
   KillFeedItem,
   Team
 } from '../types';
 import { BotEntity } from '../entities/BotEntity';
 import { AudioEngine } from '../audio/AudioEngine';
+import { GUN_GAME_LADDER, getWeaponById } from '../config/operators';
 
 export interface ModeEvents {
   onBanner: (title: string, sub: string) => void;
-  onMatchEnd: (winner: Team | 'draw', scoreA: number, scoreB: number) => void;
+  onMatchEnd: (winner: Team | 'draw', scoreA: number, scoreB: number, customWinnerLabel?: string) => void;
   onBombPrepEnd: () => void;
   onBombNextRound: () => void;
+  onGunGamePlayerUpgrade?: (weaponId: string, tier: number) => void;
 }
 
 export class GameModeManager {
@@ -30,9 +33,24 @@ export class GameModeManager {
   public bombPhase: BombPhase = 'prep';
   public bombRoundNumber = 1;
   public plantedSite: BombSite | null = null;
-  public plantProgress = 0; // 0..1 while planting/defusing
+  public plantProgress = 0;
   public isPlantingOrDefusing: 'none' | 'planting' | 'defusing' = 'none';
   private bombBeepAccum = 0;
+
+  // Hardpoint (COD) state
+  public activeHardpoint: HardpointSpot | null = null;
+  public hardpointIndex = 0;
+  public hardpointTimer = 45;
+  public hardpointOwner: Team | 'neutral' | 'contested' = 'neutral';
+  private hardpointWarned = false;
+  private hpTickAccum = 0;
+  private hpVisualGroup: THREE.Group | null = null;
+  private hpRingMat: THREE.MeshBasicMaterial | null = null;
+  private hpBeaconMat: THREE.MeshBasicMaterial | null = null;
+  private hpLight: THREE.PointLight | null = null;
+
+  // Gun Game (12-weapon FFA) state
+  public playerGunGameTier = 0;
 
   public killFeed: KillFeedItem[] = [];
   public stats = new Map<string, CombatantStats>();
@@ -47,20 +65,73 @@ export class GameModeManager {
     this.events = events;
   }
 
+  private ensureHardpointVisual(scene: THREE.Scene): void {
+    if (this.hpVisualGroup && this.hpVisualGroup.parent === scene) return;
+    if (this.hpVisualGroup) this.hpVisualGroup.removeFromParent();
+
+    const grp = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(3.8, 4.0, 48);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.hpRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82
+    });
+    grp.add(new THREE.Mesh(ringGeo, this.hpRingMat));
+
+    const colGeo = new THREE.CylinderGeometry(4.0, 4.0, 2.8, 32, 1, true);
+    this.hpBeaconMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.11,
+      depthWrite: false
+    });
+    const col = new THREE.Mesh(colGeo, this.hpBeaconMat);
+    col.position.y = 1.4;
+    grp.add(col);
+
+    this.hpLight = new THREE.PointLight(0xfacc15, 4.5, 11);
+    this.hpLight.position.y = 1.4;
+    grp.add(this.hpLight);
+
+    grp.visible = false;
+    scene.add(grp);
+    this.hpVisualGroup = grp;
+  }
+
+  private syncHardpointVisual(spot: HardpointSpot | null): void {
+    if (!this.hpVisualGroup) return;
+    if (!spot || this.mode !== 'hardpoint') {
+      this.hpVisualGroup.visible = false;
+      return;
+    }
+    this.hpVisualGroup.visible = true;
+    this.hpVisualGroup.position.copy(spot.position);
+    const scale = spot.radius / 4.0;
+    this.hpVisualGroup.scale.set(scale, 1, scale);
+  }
+
   public startMatch(
     config: GameConfig,
     bots: BotEntity[],
     domZones: DominationZone[],
+    hardpointSpots: HardpointSpot[],
     bombSites: BombSite[],
     ctfFlags: CtfFlag[],
+    scene: THREE.Scene,
     preserveBombScores = false
   ): void {
     this.mode = config.mode;
+    this.ensureHardpointVisual(scene);
+
     if (!preserveBombScores) {
       this.scores = { alpha: 0, bravo: 0 };
       this.bombRoundNumber = 1;
       this.killFeed = [];
       this.playerStreak = 0;
+      this.playerGunGameTier = 0;
       this.stats.clear();
 
       this.stats.set('player', {
@@ -73,7 +144,8 @@ export class GameModeManager {
         kills: 0,
         deaths: 0,
         captures: 0,
-        score: 0
+        score: 0,
+        gunGameTier: 0
       });
     } else {
       const ps = this.stats.get('player');
@@ -95,13 +167,18 @@ export class GameModeManager {
           kills: 0,
           deaths: 0,
           captures: 0,
-          score: 0
+          score: 0,
+          gunGameTier: 0
         });
+      }
+      if (this.mode === 'gungame') {
+        b.weapon = getWeaponById(GUN_GAME_LADDER[0]);
       }
     }
 
     this.matchActive = true;
     this.domTickAccum = 0;
+    this.hpTickAccum = 0;
     this.plantedSite = null;
     this.plantProgress = 0;
     this.isPlantingOrDefusing = 'none';
@@ -119,6 +196,14 @@ export class GameModeManager {
       this.applyZoneVisualColor(z);
     }
 
+    // Toggle Hardpoint visual
+    this.hardpointIndex = 0;
+    this.hardpointTimer = 45;
+    this.hardpointOwner = 'neutral';
+    this.hardpointWarned = false;
+    this.activeHardpoint = this.mode === 'hardpoint' && hardpointSpots.length > 0 ? hardpointSpots[0] : null;
+    this.syncHardpointVisual(this.activeHardpoint);
+
     // Toggle Bomb R6 visuals
     for (const bs of bombSites) {
       if (bs.group) bs.group.visible = this.mode === 'bomb';
@@ -129,7 +214,7 @@ export class GameModeManager {
       if (bs.light) bs.light.color.setHex(0x4ade80);
     }
 
-    // Toggle CTF Flags visuals & reset positions
+    // Toggle CTF Flags visuals
     for (const fl of ctfFlags) {
       fl.position.copy(fl.homePos);
       fl.state = 'home';
@@ -156,6 +241,19 @@ export class GameModeManager {
       this.events.onBanner(
         'CAPTURE DE DRAPEAU',
         `VOLEZ LE DRAPEAU ENNEMI ET RAMENEZ-LE À VOTRE BASE — PREMIER À ${config.scoreLimitCtf}`
+      );
+    } else if (this.mode === 'hardpoint') {
+      this.timeRemaining = 360;
+      this.events.onBanner(
+        'POINT STRATÉGIQUE (HARDPOINT)',
+        `TENEZ ${this.activeHardpoint?.name ?? 'LA ZONE'} — ROTATION 45S · PREMIER À ${config.scoreLimitHardpoint} PTS`
+      );
+    } else if (this.mode === 'gungame') {
+      this.timeRemaining = 420;
+      const firstW = getWeaponById(GUN_GAME_LADDER[0]);
+      this.events.onBanner(
+        'JEU D’ARMES — CHACUN POUR SOI',
+        `12 ARMES À MAÎTRISER · DÉPART : ${firstW.name} · TOUT LE MONDE EST ENNEMI !`
       );
     } else if (this.mode === 'domination') {
       this.timeRemaining = 360;
@@ -189,13 +287,15 @@ export class GameModeManager {
     headshot: boolean,
     wallbang: boolean,
     config: GameConfig,
-    ctfFlags?: CtfFlag[]
+    ctfFlags?: CtfFlag[],
+    bots?: BotEntity[]
   ): void {
     if (!this.matchActive) return;
 
+    const isFfa = this.mode === 'gungame';
     const kStat = this.stats.get(killerId);
     const vStat = this.stats.get(victimId);
-    if (kStat && killerTeam !== victimTeam) {
+    if (kStat && (isFfa ? killerId !== victimId : killerTeam !== victimTeam)) {
       kStat.kills++;
       kStat.score += headshot ? 125 : 100;
       if (wallbang) kStat.score += 25;
@@ -203,6 +303,37 @@ export class GameModeManager {
     if (vStat) {
       vStat.deaths++;
       vStat.alive = false;
+    }
+
+    // Gun Game progression!
+    if (isFfa && kStat && killerId !== victimId) {
+      const nextTier = (kStat.gunGameTier ?? 0) + 1;
+      kStat.gunGameTier = nextTier;
+      if (killerId === 'player') {
+        this.playerGunGameTier = nextTier;
+        this.scores.alpha = nextTier;
+        if (nextTier >= GUN_GAME_LADDER.length) {
+          this.finishMatch(config.playerTeam, `${config.playerName || 'VOUS'} REMPORTE LE JEU D’ARMES !`);
+          return;
+        }
+        const nextWId = GUN_GAME_LADDER[nextTier];
+        const nextSpec = getWeaponById(nextWId);
+        this.events.onGunGamePlayerUpgrade?.(nextWId, nextTier);
+        this.events.onBanner(
+          `ARME ${nextTier + 1}/${GUN_GAME_LADDER.length} — ${nextSpec.name}`,
+          nextTier === GUN_GAME_LADDER.length - 1 ? 'ARME FINALE ! UN KILL POUR GAGNER !' : 'PROGRESSION JEU D’ARMES'
+        );
+      } else {
+        this.scores.bravo = Math.max(this.scores.bravo, nextTier);
+        if (nextTier >= GUN_GAME_LADDER.length) {
+          this.finishMatch(config.playerTeam === 'alpha' ? 'bravo' : 'alpha', `${killerName} REMPORTE LE JEU D’ARMES !`);
+          return;
+        }
+        const killerBot = bots?.find((b) => b.id === killerId);
+        if (killerBot) {
+          killerBot.weapon = getWeaponById(GUN_GAME_LADDER[nextTier]);
+        }
+      }
     }
 
     // Drop CTF flag if victim was carrying one!
@@ -229,10 +360,12 @@ export class GameModeManager {
       this.playerStreak = 0;
     } else if (killerId === 'player') {
       this.playerStreak++;
-      if (this.playerStreak === 2) this.events.onBanner('DOUBLE ÉLIMINATION', '+50 BONUS');
-      else if (this.playerStreak === 3) this.events.onBanner('TRIPLE ÉLIMINATION', 'DOMINATION TOTALE');
-      else if (this.playerStreak === 5) this.events.onBanner('SÉRIE IMPARABLE ×5', 'OPÉRATEUR D’ÉLITE');
-      else if (wallbang) this.events.onBanner('WALLBANG !', 'PÉNÉTRATION BALISTIQUE');
+      if (!isFfa) {
+        if (this.playerStreak === 2) this.events.onBanner('DOUBLE ÉLIMINATION', '+50 BONUS');
+        else if (this.playerStreak === 3) this.events.onBanner('TRIPLE ÉLIMINATION', 'DOMINATION TOTALE');
+        else if (this.playerStreak === 5) this.events.onBanner('SÉRIE IMPARABLE ×5', 'OPÉRATEUR D’ÉLITE');
+        else if (wallbang) this.events.onBanner('WALLBANG !', 'PÉNÉTRATION BALISTIQUE');
+      }
     }
 
     this.killFeed.unshift({
@@ -268,6 +401,7 @@ export class GameModeManager {
     dt: number,
     config: GameConfig,
     domZones: DominationZone[],
+    hardpointSpots: HardpointSpot[],
     bombSites: BombSite[],
     ctfFlags: CtfFlag[],
     playerFeetPos: THREE.Vector3,
@@ -288,7 +422,6 @@ export class GameModeManager {
     const now = performance.now() / 1000;
     this.killFeed = this.killFeed.filter((k) => now - k.time < 7.5);
 
-    // --- MODE: BOMB (R6 SIEGE) ---
     if (this.mode === 'bomb') {
       bombActionPrompt = this.updateBombMode(
         dt,
@@ -302,7 +435,6 @@ export class GameModeManager {
       return { playerZone, bombActionPrompt, playerCarryingFlag };
     }
 
-    // Standard match timer for TDM / Domination / CTF
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     if (this.timeRemaining <= 0) {
       const winner: Team | 'draw' =
@@ -324,6 +456,8 @@ export class GameModeManager {
         playerAlive,
         bots
       );
+    } else if (this.mode === 'hardpoint') {
+      this.updateHardpoint(dt, config, hardpointSpots, playerFeetPos, playerAlive, bots);
     } else if (this.mode === 'ctf') {
       playerCarryingFlag = this.updateCtfFlags(
         dt,
@@ -336,6 +470,108 @@ export class GameModeManager {
     }
 
     return { playerZone, bombActionPrompt, playerCarryingFlag };
+  }
+
+  private updateHardpoint(
+    dt: number,
+    config: GameConfig,
+    spots: HardpointSpot[],
+    playerFeetPos: THREE.Vector3,
+    playerAlive: boolean,
+    bots: BotEntity[]
+  ): void {
+    if (spots.length === 0) return;
+    if (!this.activeHardpoint) {
+      this.activeHardpoint = spots[0];
+      this.syncHardpointVisual(this.activeHardpoint);
+    }
+
+    this.hardpointTimer -= dt;
+    if (this.hardpointTimer <= 10 && !this.hardpointWarned) {
+      this.hardpointWarned = true;
+      const next = spots[(this.hardpointIndex + 1) % spots.length];
+      this.events.onBanner('ROTATION DANS 10S', `PROCHAIN POINT : ${next.name} (${next.floorLabel})`);
+    }
+    if (this.hardpointTimer <= 0) {
+      this.hardpointIndex = (this.hardpointIndex + 1) % spots.length;
+      this.activeHardpoint = spots[this.hardpointIndex];
+      this.hardpointTimer = 45;
+      this.hardpointWarned = false;
+      this.syncHardpointVisual(this.activeHardpoint);
+      this.audio.playZoneCue(true);
+      this.events.onBanner(
+        `NOUVEAU POINT STRATÉGIQUE`,
+        `${this.activeHardpoint.name} · ${this.activeHardpoint.floorLabel}`
+      );
+    }
+
+    const hp = this.activeHardpoint;
+    let alphaIn = 0;
+    let bravoIn = 0;
+
+    if (playerAlive) {
+      const h = Math.hypot(playerFeetPos.x - hp.position.x, playerFeetPos.z - hp.position.z);
+      const v = Math.abs(playerFeetPos.y - hp.position.y);
+      if (h <= hp.radius && v < 1.9) {
+        if (config.playerTeam === 'alpha') alphaIn++;
+        else bravoIn++;
+      }
+    }
+    for (const b of bots) {
+      if (!b.alive) continue;
+      const h = Math.hypot(b.position.x - hp.position.x, b.position.z - hp.position.z);
+      const v = Math.abs(b.position.y - hp.position.y);
+      if (h <= hp.radius && v < 1.9) {
+        if (b.team === 'alpha') alphaIn++;
+        else bravoIn++;
+      }
+    }
+
+    this.hardpointOwner =
+      alphaIn > 0 && bravoIn > 0
+        ? 'contested'
+        : alphaIn > 0
+        ? 'alpha'
+        : bravoIn > 0
+        ? 'bravo'
+        : 'neutral';
+
+    const col =
+      this.hardpointOwner === 'alpha'
+        ? 0x38bdf8
+        : this.hardpointOwner === 'bravo'
+        ? 0xf97316
+        : this.hardpointOwner === 'contested'
+        ? 0xef4444
+        : 0xfacc15;
+    if (this.hpRingMat) this.hpRingMat.color.setHex(col);
+    if (this.hpBeaconMat) {
+      this.hpBeaconMat.color.setHex(col);
+      this.hpBeaconMat.opacity =
+        this.hardpointOwner === 'contested' ? 0.17 + Math.sin(performance.now() * 0.016) * 0.07 : 0.11;
+    }
+    if (this.hpLight) this.hpLight.color.setHex(col);
+
+    this.hpTickAccum += dt;
+    if (this.hpTickAccum >= 1.0) {
+      this.hpTickAccum -= 1.0;
+      if (this.hardpointOwner === 'alpha') {
+        this.scores.alpha++;
+        if (alphaIn > 0 && config.playerTeam === 'alpha' && playerAlive) {
+          const ps = this.stats.get('player');
+          if (ps) ps.score += 10;
+        }
+      } else if (this.hardpointOwner === 'bravo') {
+        this.scores.bravo++;
+        if (bravoIn > 0 && config.playerTeam === 'bravo' && playerAlive) {
+          const ps = this.stats.get('player');
+          if (ps) ps.score += 10;
+        }
+      }
+
+      if (this.scores.alpha >= config.scoreLimitHardpoint) this.finishMatch('alpha');
+      else if (this.scores.bravo >= config.scoreLimitHardpoint) this.finishMatch('bravo');
+    }
   }
 
   private updateBombMode(
@@ -380,7 +616,6 @@ export class GameModeManager {
       return null;
     }
 
-    // Check alive counts for elimination win condition
     let alphaAlive = config.playerTeam === 'alpha' && playerAlive ? 1 : 0;
     let bravoAlive = config.playerTeam === 'bravo' && playerAlive ? 1 : 0;
     for (const b of bots) {
@@ -403,7 +638,6 @@ export class GameModeManager {
         return null;
       }
 
-      // Check Player Planting (Alpha Attack)
       if (config.playerTeam === 'alpha' && playerAlive) {
         const nearSite = bombSites.find(
           (s) =>
@@ -425,7 +659,6 @@ export class GameModeManager {
         }
       }
 
-      // Allied AI attacker can also plant if standing inside a bomb site!
       for (const b of bots) {
         if (!b.alive || b.team !== 'alpha') continue;
         const near = bombSites.find(
@@ -447,9 +680,7 @@ export class GameModeManager {
       return null;
     }
 
-    // --- PLANTED PHASE (40s intense countdown!) ---
     if (this.bombPhase === 'planted' && this.plantedSite) {
-      // Escalating electronic bomb beep + pulsing red glow!
       const beepInterval = this.timeRemaining < 10 ? 0.35 : this.timeRemaining < 20 ? 0.65 : 1.0;
       this.bombBeepAccum += dt;
       if (this.bombBeepAccum >= beepInterval) {
@@ -457,8 +688,7 @@ export class GameModeManager {
         this.audio.playSonarPing();
       }
       if (this.plantedSite.vialMat) {
-        const pulse = 1.6 + Math.sin(performance.now() * 0.014) * 1.0;
-        this.plantedSite.vialMat.emissiveIntensity = pulse;
+        this.plantedSite.vialMat.emissiveIntensity = 1.6 + Math.sin(performance.now() * 0.014) * 1.0;
       }
 
       if (bravoAlive === 0) {
@@ -470,7 +700,6 @@ export class GameModeManager {
         return null;
       }
 
-      // Check Defender Player destroying defuser
       if (config.playerTeam === 'bravo' && playerAlive) {
         const d = Math.hypot(
           playerFeetPos.x - this.plantedSite.position.x,
@@ -491,7 +720,6 @@ export class GameModeManager {
         }
       }
 
-      // Defender AI destroys defuser if reaching site uncontested
       for (const b of bots) {
         if (!b.alive || b.team !== 'bravo') continue;
         const d = Math.hypot(
@@ -556,7 +784,6 @@ export class GameModeManager {
     const t = performance.now() * 0.004;
     let playerCarrying = false;
 
-    // Animate waving cloth vertex waves on visible flags!
     for (const fl of flags) {
       if (fl.clothMesh && fl.group?.visible) {
         const pos = fl.clothMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -567,7 +794,6 @@ export class GameModeManager {
         pos.needsUpdate = true;
       }
 
-      // Dropped flag auto-return timer (20s)
       if (fl.state === 'dropped') {
         fl.dropTimer -= dt;
         if (fl.dropTimer <= 0) {
@@ -576,7 +802,6 @@ export class GameModeManager {
       }
     }
 
-    // Collect all live carriers (player + bots)
     const actors: { id: string; name: string; team: Team; pos: THREE.Vector3; bot?: BotEntity }[] = [];
     if (playerAlive) {
       actors.push({
@@ -594,7 +819,6 @@ export class GameModeManager {
     }
 
     for (const fl of flags) {
-      // Sync carried flag position to carrier
       if (fl.state === 'carried' && fl.carrierId) {
         const carrier = actors.find((a) => a.id === fl.carrierId);
         if (!carrier) {
@@ -613,13 +837,8 @@ export class GameModeManager {
         if (carrier.id === 'player') playerCarrying = true;
         if (carrier.bot) carrier.bot.backFlagMesh.visible = true;
 
-        // Check Scoring Capture: Carrier reaches own team's HOME flag while own flag is HOME!
         const ownFlag = flags.find((f) => f.team === carrier.team);
-        if (
-          ownFlag &&
-          ownFlag.state === 'home' &&
-          carrier.pos.distanceTo(ownFlag.homePos) < 2.6
-        ) {
+        if (ownFlag && ownFlag.state === 'home' && carrier.pos.distanceTo(ownFlag.homePos) < 2.6) {
           this.scores[carrier.team]++;
           const st = this.stats.get(carrier.id);
           if (st) {
@@ -638,11 +857,9 @@ export class GameModeManager {
           }
         }
       } else {
-        // Flag is HOME or DROPPED -> check pickup or friendly return!
         for (const actor of actors) {
           if (actor.pos.distanceTo(fl.position) > 2.2) continue;
           if (actor.team !== fl.team) {
-            // Enemy steals the flag!
             fl.state = 'carried';
             fl.carrierId = actor.id;
             fl.carrierName = actor.name;
@@ -654,7 +871,6 @@ export class GameModeManager {
             );
             break;
           } else if (fl.state === 'dropped') {
-            // Teammate returns dropped flag instantly!
             this.returnFlagHome(fl, `RENVOYÉ PAR ${actor.name}`);
             this.audio.playZoneCue(true);
             break;
@@ -798,19 +1014,20 @@ export class GameModeManager {
     if (z.light) z.light.color.setHex(col);
   }
 
-  private finishMatch(winner: Team | 'draw'): void {
+  private finishMatch(winner: Team | 'draw', customWinnerLabel?: string): void {
     if (!this.matchActive) return;
     this.matchActive = false;
     this.audio.playZoneCue(winner === 'alpha');
-    this.events.onMatchEnd(winner, this.scores.alpha, this.scores.bravo);
+    this.events.onMatchEnd(winner, this.scores.alpha, this.scores.bravo, customWinnerLabel);
   }
 
   public pickSafeSpawn(
     team: Team,
     spawns: Record<Team, THREE.Vector3[]>,
-    enemies: THREE.Vector3[]
+    enemies: THREE.Vector3[],
+    isFfa = false
   ): THREE.Vector3 {
-    const candidates = spawns[team];
+    const candidates = isFfa ? [...spawns.alpha, ...spawns.bravo] : spawns[team];
     let best = candidates[0];
     let bestScore = -Infinity;
     for (const c of candidates) {

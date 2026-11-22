@@ -1,6 +1,15 @@
 import * as THREE from 'three';
-import { GameConfig, OperatorSpec, RappelAnchor, WeaponSpec } from '../types';
+import {
+  CustomLoadout,
+  GadgetType,
+  GameConfig,
+  OperatorSpec,
+  RappelAnchor,
+  ThrowableType,
+  WeaponSpec
+} from '../types';
 import { getOperatorById } from '../config/operators';
+import { buildCustomizedWeapon } from '../config/loadouts';
 import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { AudioEngine } from '../audio/AudioEngine';
 import { WeaponViewmodel } from '../weapons/WeaponViewmodel';
@@ -13,6 +22,13 @@ export interface PlayerAmmoSlot {
 
 export class PlayerController {
   public operator: OperatorSpec;
+  public activePrimary: WeaponSpec;
+  public activeSecondary: WeaponSpec;
+  public activeGadgetType: GadgetType;
+  public activeGadgetName: string;
+  public activeThrowableType: ThrowableType;
+  public activeThrowableName: string;
+
   public activeSlot: 'primary' | 'secondary' = 'primary';
   public ammo: Record<'primary' | 'secondary', PlayerAmmoSlot>;
   public gadgetCount = 0;
@@ -31,13 +47,13 @@ export class PlayerController {
   public crouchBlend = 0;
   public sprinting = false;
   public ads = false;
-  public leanTarget = 0; // -1 left, 0 center, +1 right
+  public leanTarget = 0;
   public leanCurrent = 0;
 
   // Rappelling state
   public rappelling = false;
   public activeRappel: RappelAnchor | null = null;
-  public rappelT = 0; // 0 bottom -> 1 top
+  public rappelT = 0;
   public nearbyRappel: RappelAnchor | null = null;
 
   // Combat timers & effects
@@ -48,12 +64,14 @@ export class PlayerController {
   public flashIntensity = 0;
   public bloodFlash = 0;
   public hitChromatic = 0;
+  public adrenalineTimer = 0;
   public footstepAccum = 0;
 
   // Input flags
   public keys = new Set<string>();
   public mouseDownLeft = false;
   private semiAutoLock = false;
+  private currentLoadout: CustomLoadout | null = null;
 
   private physics: PhysicsWorld;
   private audio: AudioEngine;
@@ -78,39 +96,100 @@ export class PlayerController {
     this.camera = camera;
 
     this.operator = getOperatorById(config.operatorId);
+    this.activePrimary = this.operator.primary;
+    this.activeSecondary = this.operator.secondary;
+    this.activeGadgetType = this.operator.gadget.type;
+    this.activeGadgetName = this.operator.gadget.name;
+    this.activeThrowableType = this.operator.throwable.type;
+    this.activeThrowableName = this.operator.throwable.name;
     this.ammo = {
-      primary: { mag: this.operator.primary.magSize, reserve: this.operator.primary.reserveMax },
-      secondary: { mag: this.operator.secondary.magSize, reserve: this.operator.secondary.reserveMax }
+      primary: { mag: this.activePrimary.magSize, reserve: this.activePrimary.reserveMax },
+      secondary: { mag: this.activeSecondary.magSize, reserve: this.activeSecondary.reserveMax }
     };
     this.applyOperator(this.operator.id);
   }
 
   public getCurrentWeapon(): WeaponSpec {
-    return this.activeSlot === 'primary' ? this.operator.primary : this.operator.secondary;
+    return this.activeSlot === 'primary' ? this.activePrimary : this.activeSecondary;
   }
 
   public getCurrentAmmo(): PlayerAmmoSlot {
     return this.ammo[this.activeSlot];
   }
 
-  public applyOperator(operatorId: string): void {
-    this.operator = getOperatorById(operatorId);
-    this.maxHp = 85 + this.operator.armor * 15; // 100 / 115 / 130
+  public applyLoadout(loadout: CustomLoadout): void {
+    this.currentLoadout = loadout;
+    this.operator = getOperatorById(loadout.operatorId);
+    this.activePrimary = buildCustomizedWeapon(loadout.primaryId, loadout.primaryCustom);
+    this.activeSecondary = buildCustomizedWeapon(loadout.secondaryId, loadout.secondaryCustom);
+    this.activeGadgetType = loadout.gadgetOverride ?? this.operator.gadget.type;
+    this.activeGadgetName = this.operator.gadget.name;
+    this.activeThrowableType = loadout.throwableType;
+    this.activeThrowableName =
+      loadout.throwableType === 'frag'
+        ? 'Grenade Frag'
+        : loadout.throwableType === 'flash'
+        ? 'Flashbang'
+        : 'Fumigène';
+
+    this.maxHp = 85 + this.operator.armor * 15;
     this.hp = this.maxHp;
     this.activeSlot = 'primary';
     this.ammo = {
-      primary: { mag: this.operator.primary.magSize, reserve: this.operator.primary.reserveMax },
-      secondary: { mag: this.operator.secondary.magSize, reserve: this.operator.secondary.reserveMax }
+      primary: { mag: this.activePrimary.magSize, reserve: this.activePrimary.reserveMax },
+      secondary: { mag: this.activeSecondary.magSize, reserve: this.activeSecondary.reserveMax }
     };
     this.gadgetCount = this.operator.gadget.count;
     this.throwableCount = this.operator.throwable.count;
     this.reloading = false;
     this.reloadTimer = 0;
-    this.viewmodel.equip(this.operator.primary);
+    this.viewmodel.equip(this.activePrimary);
   }
 
-  public spawnAt(pos: THREE.Vector3, lookYaw = 0): void {
-    this.applyOperator(this.config.operatorId);
+  public applyOperator(operatorId: string): void {
+    this.currentLoadout = null;
+    this.operator = getOperatorById(operatorId);
+    this.activePrimary = this.operator.primary;
+    this.activeSecondary = this.operator.secondary;
+    this.activeGadgetType = this.operator.gadget.type;
+    this.activeGadgetName = this.operator.gadget.name;
+    this.activeThrowableType = this.operator.throwable.type;
+    this.activeThrowableName = this.operator.throwable.name;
+
+    this.maxHp = 85 + this.operator.armor * 15;
+    this.hp = this.maxHp;
+    this.activeSlot = 'primary';
+    this.ammo = {
+      primary: { mag: this.activePrimary.magSize, reserve: this.activePrimary.reserveMax },
+      secondary: { mag: this.activeSecondary.magSize, reserve: this.activeSecondary.reserveMax }
+    };
+    this.gadgetCount = this.operator.gadget.count;
+    this.throwableCount = this.operator.throwable.count;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.viewmodel.equip(this.activePrimary);
+  }
+
+  /**
+   * Used by Gun Game to seamlessly upgrade player's weapon on every kill!
+   */
+  public equipDirectWeapon(spec: WeaponSpec): void {
+    this.activeSlot = 'primary';
+    this.activePrimary = spec;
+    this.ammo.primary = { mag: spec.magSize, reserve: spec.reserveMax };
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.viewmodel.equip(spec);
+    this.audio.playReload();
+  }
+
+  public spawnAt(pos: THREE.Vector3, lookYaw = 0, loadout?: CustomLoadout | null): void {
+    const useLoadout = loadout !== undefined ? loadout : this.currentLoadout;
+    if (useLoadout) {
+      this.applyLoadout(useLoadout);
+    } else {
+      this.applyOperator(this.config.operatorId);
+    }
     this.alive = true;
     this.respawnTimer = 0;
     this.yaw = lookYaw;
@@ -126,6 +205,7 @@ export class PlayerController {
     this.flashIntensity = 0;
     this.bloodFlash = 0;
     this.hitChromatic = 0;
+    this.adrenalineTimer = 0;
     this.physics.setPlayerCrouch(false);
     this.physics.teleportPlayer(pos);
     this.viewmodel.setVisible(true);
@@ -170,10 +250,8 @@ export class PlayerController {
   public tryToggleRappel(anchors: RappelAnchor[]): boolean {
     if (!this.alive) return false;
 
-    // Exit rappel
     if (this.rappelling && this.activeRappel) {
       if (this.rappelT > 0.72) {
-        // Vault straight inside 1st-floor window!
         this.physics.teleportPlayer(this.activeRappel.entryPos);
       } else {
         this.physics.teleportPlayer(this.activeRappel.bottomPos);
@@ -184,7 +262,6 @@ export class PlayerController {
       return true;
     }
 
-    // Enter rappel if close to any anchor bottom or top
     const feet = this.physics.getPlayerFeetPosition();
     for (const a of anchors) {
       if (feet.distanceTo(a.bottomPos) < 2.4) {
@@ -201,8 +278,6 @@ export class PlayerController {
   }
 
   public getMovementInput(): { forward: number; right: number } {
-    // Support BOTH AZERTY (KeyW is Z on physical AZERTY, KeyA is Q) & QWERTY cleanly via event.code!
-    // Physical keyboard codes: KeyW = forward, KeyS = back, KeyA = left, KeyD = right on BOTH AZERTY & QWERTY!
     let forward = 0;
     let right = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
@@ -231,17 +306,16 @@ export class PlayerController {
     this.shootCooldown = 60 / w.rpm;
     if (!w.automatic) this.semiAutoLock = true;
 
-    // Recoil kick on camera + viewmodel
     const adsScale = this.ads ? 0.45 : 1.0;
     const crouchScale = this.crouched ? 0.78 : 1.0;
-    const pitchKick = w.recoilPitch * adsScale * crouchScale * (0.85 + Math.random() * 0.3);
-    const yawKick = (Math.random() - 0.5) * 2 * w.recoilYaw * adsScale * crouchScale;
+    const adrScale = this.adrenalineTimer > 0 ? 0.65 : 1.0;
+    const pitchKick = w.recoilPitch * adsScale * crouchScale * adrScale * (0.85 + Math.random() * 0.3);
+    const yawKick = (Math.random() - 0.5) * 2 * w.recoilYaw * adsScale * crouchScale * adrScale;
 
     this.pitch = Math.min(1.48, this.pitch + pitchKick);
     this.yaw += yawKick;
     this.viewmodel.triggerShot(pitchKick, yawKick);
 
-    // Eject physical brass shell casing
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
@@ -271,6 +345,7 @@ export class PlayerController {
       this.ads = false;
       this.rappelling = false;
       this.activeRappel = null;
+      this.adrenalineTimer = 0;
       this.respawnTimer = 3.2;
       this.viewmodel.setVisible(false);
       return true;
@@ -284,6 +359,13 @@ export class PlayerController {
     this.audio.playStim();
   }
 
+  public activateAdrenaline(): void {
+    if (!this.alive) return;
+    this.adrenalineTimer = 8.5;
+    this.hp = Math.min(145, this.hp + 20);
+    this.audio.playAdrenalineRush();
+  }
+
   public applyFlash(intensity: number): void {
     if (!this.alive) return;
     this.flashIntensity = Math.min(1.0, Math.max(this.flashIntensity, intensity));
@@ -292,6 +374,21 @@ export class PlayerController {
 
   public getFloorLabel(): string {
     const feet = this.physics.getPlayerFeetPosition();
+    if (this.config.mapId === 'alpine_chalet') {
+      if (Math.abs(feet.x) > 14.2 || Math.abs(feet.z) > 11.2) {
+        if (feet.y < -1.2) return 'RAMPE NEIGE GARAGE';
+        return 'EXTÉRIEUR · NEIGE ALPINE';
+      }
+      if (feet.y < -1.5) return 'SOUS-SOL · CAVE & GARAGE';
+      if (feet.y < 2.6) return 'RDC · CHEMINÉE & BAR';
+      return '1ER ÉTAGE · SUITE & BIBLIOTHÈQUE';
+    }
+    if (this.config.mapId === 'metro_labs') {
+      if (feet.y > 2.8) return 'NIVEAU +1 · PASSERELLE CONTRÔLE';
+      if (feet.x > 8.4) return 'NIVEAU 0 · LABO BIO-CONFINEMENT';
+      if (feet.x < -8.4) return 'NIVEAU 0 · QUAI OUEST';
+      return 'NIVEAU 0 · RAMES MÉTRO CENTRALES';
+    }
     if (this.config.mapId === 'citadel_bank') {
       if (Math.abs(feet.x) > 16.2 || Math.abs(feet.z) > 12.2) return 'PARVIS BANQUE';
       if (feet.y < -1.5) return 'SOUS-SOL · SALLE DES COFFRES';
@@ -314,14 +411,13 @@ export class PlayerController {
   }
 
   public update(dt: number, rappelAnchors: RappelAnchor[], droneActive: boolean): void {
-    // Decay visual effects
     this.flashIntensity = Math.max(0, this.flashIntensity - dt * 0.28);
     this.bloodFlash = Math.max(0, this.bloodFlash - dt * 1.15);
     this.hitChromatic = Math.max(0, this.hitChromatic - dt * 3.0);
+    if (this.adrenalineTimer > 0) this.adrenalineTimer = Math.max(0, this.adrenalineTimer - dt);
 
     if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
 
-    // Reload timer
     if (this.reloading) {
       this.reloadTimer -= dt;
       const p = 1 - Math.max(0, this.reloadTimer) / this.reloadDuration;
@@ -342,7 +438,6 @@ export class PlayerController {
 
     if (!this.alive || droneActive) return;
 
-    // Movement
     const { forward, right } = this.getMovementInput();
     const wantsSprint = this.keys.has('ShiftLeft') && forward > 0 && !this.ads && !this.crouched && !this.rappelling;
     this.sprinting = wantsSprint;
@@ -352,7 +447,6 @@ export class PlayerController {
     let moveRatio = 0;
 
     if (this.rappelling && this.activeRappel) {
-      // Climb up/down along facade rope!
       this.rappelT = THREE.MathUtils.clamp(this.rappelT + forward * dt * 0.48, 0, 1);
       const pos = this.activeRappel.bottomPos
         .clone()
@@ -360,8 +454,7 @@ export class PlayerController {
       this.physics.teleportPlayer(pos);
       moveRatio = Math.abs(forward) * 0.4;
     } else {
-      // Standard Rapier3D kinematic FPS movement with stair step-climbing
-      const speedMult = 0.88 + this.operator.speed * 0.08;
+      const speedMult = (0.88 + this.operator.speed * 0.08) * (this.adrenalineTimer > 0 ? 1.28 : 1.0);
       const baseSpeed = this.crouched ? 3.2 : this.ads ? 3.6 : this.sprinting ? 7.6 : 5.4;
       const moveSpeed = baseSpeed * speedMult;
 
@@ -372,13 +465,11 @@ export class PlayerController {
         .addScaledVector(rightVec, right);
       if (wish.lengthSq() > 1) wish.normalize();
 
-      // Jump
       if (this.keys.has('Space') && this.grounded && !this.crouched) {
         this.verticalVel = 7.4;
         this.grounded = false;
       }
 
-      // Gravity
       this.verticalVel = Math.max(-28, this.verticalVel - 22.0 * dt);
       const desired = new THREE.Vector3(
         wish.x * moveSpeed * dt,
@@ -389,13 +480,12 @@ export class PlayerController {
       const res = this.physics.movePlayer(desired);
       this.grounded = res.grounded;
       if (this.grounded && this.verticalVel < 0) {
-        this.verticalVel = -1.2; // gentle ground stick
+        this.verticalVel = -1.2;
       }
 
       const horizMoved = Math.hypot(res.moved.x, res.moved.z);
       moveRatio = Math.min(1, horizMoved / Math.max(0.001, moveSpeed * dt));
 
-      // Footstep audio cadence
       if (this.grounded && horizMoved > 0.005 && !this.crouched) {
         this.footstepAccum += horizMoved;
         const stride = this.sprinting ? 2.15 : 1.75;
@@ -413,7 +503,6 @@ export class PlayerController {
       }
     }
 
-    // Check nearby rappel anchors for contextual prompt
     const feetPos = this.physics.getPlayerFeetPosition();
     this.nearbyRappel = null;
     if (!this.rappelling) {
@@ -425,7 +514,6 @@ export class PlayerController {
       }
     }
 
-    // Smooth R6 Leaning with wall-collision clamp!
     this.leanCurrent = THREE.MathUtils.lerp(this.leanCurrent, this.leanTarget, Math.min(1, dt * 12));
     const eyeBase = this.physics.getPlayerEyePosition(this.crouchBlend);
 
@@ -439,7 +527,6 @@ export class PlayerController {
       }
     }
 
-    // Apply camera shake
     const shake = this.vfx.cameraShake * 0.045;
     const shakeX = (Math.random() - 0.5) * shake;
     const shakeY = (Math.random() - 0.5) * shake;
@@ -451,15 +538,14 @@ export class PlayerController {
     const roll = -this.leanCurrent * 0.19;
     this.camera.rotation.set(this.pitch + shakeY * 0.4, this.yaw + shakeX * 0.4, roll, 'YXZ');
 
-    // Smooth FOV zoom on ADS
     const w = this.getCurrentWeapon();
-    const targetFov = this.ads && !this.reloading ? w.adsFov : this.config.fov;
+    const boostFov = this.adrenalineTimer > 0 ? 5 : 0;
+    const targetFov = this.ads && !this.reloading ? w.adsFov : this.config.fov + boostFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 14));
       this.camera.updateProjectionMatrix();
     }
 
-    // Update 3D weapon viewmodel
     this.viewmodel.update(dt, this.ads, moveRatio, this.sprinting, this.leanCurrent);
   }
 }

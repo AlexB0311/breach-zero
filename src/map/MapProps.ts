@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MaterialLibrary, TextureSetKey } from '../engine/MaterialLibrary';
 import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { DestructionSystem } from '../destruction/DestructionSystem';
-import { BombSite, CtfFlag, DominationZone, Team } from '../types';
+import { BombSite, CtfFlag, DominationZone, HardpointSpot, Team } from '../types';
 
 export interface WallOpening {
   offset: number;
@@ -19,9 +19,11 @@ export class MapContext {
   public root: THREE.Group;
   public staticMeshes: THREE.Object3D[] = [];
   public domZones: DominationZone[] = [];
+  public hardpointSpots: HardpointSpot[] = [];
   public bombSites: BombSite[] = [];
   public ctfFlags: CtfFlag[] = [];
   public rainLines?: THREE.LineSegments;
+  public snowPoints?: THREE.Points;
   public radarRects: { x: number; z: number; w: number; d: number }[] = [];
 
   constructor(
@@ -333,17 +335,72 @@ export class MapContext {
   }
 
   /**
-   * Distant skyline / pine forest / harbor cranes ring outside perimeter walls so horizon looks cinematic!
+   * Distant skyline / pine forest / harbor cranes / snowy alpine mountains / dark metro surround!
    */
-  public addSurroundingBackdrop(style: 'suburbs' | 'urban' | 'harbor'): void {
-    // Extended dark outer ground plane
+  public addSurroundingBackdrop(style: 'suburbs' | 'urban' | 'harbor' | 'alpine' | 'metro'): void {
+    const outerColor = style === 'alpine' ? 0xcad9e6 : style === 'metro' ? 0x05070c : 0x0b0f17;
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(340, 340),
-      new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.96 })
+      new THREE.PlaneGeometry(360, 360),
+      new THREE.MeshStandardMaterial({ color: outerColor, roughness: style === 'alpine' ? 0.85 : 0.96 })
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.45;
     this.root.add(outerGround);
+
+    if (style === 'metro') {
+      // Dark cavernous concrete shell enclosing subterranean metro complex
+      const shell = new THREE.Mesh(
+        new THREE.BoxGeometry(115, 22, 115),
+        new THREE.MeshStandardMaterial({ color: 0x090d14, roughness: 0.95, side: THREE.BackSide })
+      );
+      shell.position.set(0, 6.5, 0);
+      this.root.add(shell);
+      return;
+    }
+
+    if (style === 'alpine') {
+      // Snow-dusted pine forest ring
+      const trunkMat = this.mats.getPBR('bark', 1, 2, { color: 0x4b382a });
+      const foliageMat = this.mats.special.snowPineFoliage;
+      const snowCapMat = this.mats.getPBR('snow', 1, 1, { roughness: 0.72 });
+      for (let i = 0; i < 52; i++) {
+        const ang = (i / 52) * Math.PI * 2 + (i % 3) * 0.04;
+        const rad = 39 + (i % 5) * 6.5;
+        const tx = Math.cos(ang) * rad;
+        const tz = Math.sin(ang) * rad;
+        const h = 8.5 + (i % 4) * 3.4;
+
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, h * 0.34, 6), trunkMat);
+        trunk.position.set(tx, h * 0.17, tz);
+        this.root.add(trunk);
+
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.8 + (i % 3) * 0.65, h * 0.84, 7), foliageMat);
+        cone.position.set(tx, h * 0.6, tz);
+        this.root.add(cone);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(1.5 + (i % 3) * 0.35, h * 0.32, 7), snowCapMat);
+        cap.position.set(tx, h * 0.88, tz);
+        this.root.add(cap);
+      }
+
+      // Dramatic snow-capped Alpine peaks on the far horizon
+      const peakRockMat = new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.92 });
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + 0.15;
+        const rad = 110 + (i % 3) * 18;
+        const px = Math.cos(ang) * rad;
+        const pz = Math.sin(ang) * rad;
+        const ph = 42 + (i % 5) * 14;
+        const pr = 26 + (i % 4) * 8;
+        const mtn = new THREE.Mesh(new THREE.ConeGeometry(pr, ph, 6), peakRockMat);
+        mtn.position.set(px, ph * 0.48 - 1, pz);
+        this.root.add(mtn);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(pr * 0.45, ph * 0.42, 6), snowCapMat);
+        cap.position.set(px, ph * 0.77 - 1, pz);
+        this.root.add(cap);
+      }
+      return;
+    }
 
     if (style === 'suburbs') {
       // Pine trees & distant suburban roofline silhouettes
@@ -453,6 +510,210 @@ export class MapContext {
     });
     this.rainLines = new THREE.LineSegments(geo, mat);
     this.root.add(this.rainLines);
+  }
+
+  /**
+   * Gentle drifting winter snowfall particles outside Alpine Chalet!
+   */
+  public addSnowfall(
+    count = 1200,
+    areaW = 72,
+    areaD = 72,
+    excludeIndoor?: { minX: number; maxX: number; minZ: number; maxZ: number }
+  ): void {
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      let x = (Math.random() - 0.5) * areaW;
+      let z = (Math.random() - 0.5) * areaD;
+      if (
+        excludeIndoor &&
+        x > excludeIndoor.minX &&
+        x < excludeIndoor.maxX &&
+        z > excludeIndoor.minZ &&
+        z < excludeIndoor.maxZ
+      ) {
+        x = x < 0 ? excludeIndoor.minX - 1.5 - Math.random() * 16 : excludeIndoor.maxX + 1.5 + Math.random() * 16;
+      }
+      positions[i * 3 + 0] = x;
+      positions[i * 3 + 1] = Math.random() * 22;
+      positions[i * 3 + 2] = z;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xf1f7ff,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false
+    });
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.root.add(this.snowPoints);
+  }
+
+  /**
+   * Iconic Alpine Chalet Stone Hearth Fireplace with Glowing Embers & Warm Flickering Light!
+   */
+  public addFireplace(cx: number, baseY: number, cz: number, rotY = 0): void {
+    const grp = new THREE.Group();
+    grp.position.set(cx, baseY, cz);
+    grp.rotation.y = rotY;
+    this.root.add(grp);
+
+    const stone = this.mats.getPBR('stone_tile', 1.6, 2.2, { roughness: 0.85 });
+    // Hearth plinth & pillars + chimney shaft
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 1.4), stone);
+    plinth.position.set(0, 0.175, 0);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    grp.add(plinth);
+
+    for (const px of [-1.25, 1.25]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.8, 1.2), stone);
+      pil.position.set(px, 1.15, 0);
+      pil.castShadow = true;
+      grp.add(pil);
+    }
+
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.4, 1.2), stone);
+    chimney.position.set(0, 4.7, 0);
+    chimney.castShadow = true;
+    grp.add(chimney);
+
+    const mantel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 1.55), this.mats.special.darkFurniture);
+    mantel.position.set(0, 2.05, 0.08);
+    grp.add(mantel);
+
+    // Logs + Glowing Ember Firebox!
+    const ember = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.38, 0.65), this.mats.special.fireGlow);
+    ember.position.set(0, 0.56, 0);
+    grp.add(ember);
+
+    const fireLight = new THREE.PointLight(0xff8433, 12.0, 18, 1.5);
+    fireLight.position.set(0, 1.1, 0.45);
+    grp.add(fireLight);
+
+    const cos = Math.abs(Math.cos(rotY));
+    const sin = Math.abs(Math.sin(rotY));
+    this.physics.addStaticBox(cx, baseY + 3.5, cz, 3.4 * cos + 1.4 * sin, 7.0, 1.4 * cos + 3.4 * sin);
+    this.staticMeshes.push(plinth, chimney);
+  }
+
+  /**
+   * Walk-through Underground Metro Subway Car with Open Side Boarding Doors, Interior Benches & Shattering Windows!
+   */
+  public addSubwayCar(
+    cx: number,
+    baseY: number,
+    cz: number,
+    length = 15.0,
+    stripeHex = 0x0284c7,
+    idPrefix = 'train'
+  ): void {
+    const w = 3.1;
+    const h = 2.95;
+    const bodyMat = this.mats.getPBR('metal', 3, 1.2, { color: 0xc2cbd4, metalness: 0.72, roughness: 0.34 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.42, metalness: 0.3 });
+    const floorMat = this.mats.getPBR('painted_concrete', 2, 4, { color: 0x3b444f });
+
+    // Train floor & roof
+    this.addStaticBox(cx, baseY + 0.14, cz, w, 0.28, length, floorMat, 'metal', true, false);
+    this.addStaticBox(cx, baseY + h - 0.12, cz, w + 0.1, 0.24, length, bodyMat, 'metal', true, true);
+
+    // Front & Back closed bulkheads with glowing transit headlamps
+    this.addStaticBox(cx, baseY + h * 0.5, cz - length * 0.5, w, h, 0.25, bodyMat, 'metal', true, true);
+    this.addStaticBox(cx, baseY + h * 0.5, cz + length * 0.5, w, h, 0.25, bodyMat, 'metal', true, true);
+    for (const hx of [-0.9, 0.9]) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.08), this.mats.special.headlightGlow);
+      lamp.position.set(cx + hx, baseY + 1.15, cz + length * 0.5 + 0.14);
+      this.root.add(lamp);
+    }
+
+    // Side walls with 2 wide open boarding doorways + breakable windows!
+    const doorOffsets = [-length * 0.27, length * 0.27];
+    for (const side of [-1, 1]) {
+      const sx = cx + side * (w * 0.5 - 0.08);
+      // Lower skirt & upper header + stripe
+      this.addStaticBox(sx, baseY + h - 0.32, cz, 0.16, 0.36, length, stripeMat, 'metal', false, false);
+      // Solid pillar segments between doors (center & ends)
+      const segs: [number, number][] = [
+        [-length * 0.5, doorOffsets[0] - 1.1],
+        [doorOffsets[0] + 1.1, doorOffsets[1] - 1.1],
+        [doorOffsets[1] + 1.1, length * 0.5]
+      ];
+      segs.forEach(([z0, z1], sIdx) => {
+        const sl = z1 - z0;
+        const zm = (z0 + z1) * 0.5;
+        if (sl < 0.2) return;
+        // Lower waist wall
+        this.addStaticBox(sx, baseY + 0.65, cz + zm, 0.18, 1.05, sl, bodyMat, 'metal', true, true);
+        // Breakable window glass above waist
+        if (sl > 1.2) {
+          this.destruction.addGlassPane(
+            `${idPrefix}_g_${side > 0 ? 'e' : 'w'}_${sIdx}`,
+            sx,
+            baseY + 1.18,
+            cz + zm,
+            sl - 0.15,
+            1.28,
+            'z'
+          );
+        }
+      });
+    }
+
+    // Interior transit light strip
+    const l = new THREE.PointLight(0xd9f2ff, 6.5, 14, 1.5);
+    l.position.set(cx, baseY + h - 0.45, cz);
+    this.root.add(l);
+  }
+
+  /**
+   * Glowing Cyan Bio-Lab Containment Cylinder with Steel Caps & Point Light!
+   */
+  public addBioTank(cx: number, baseY: number, cz: number, height = 3.2): void {
+    const grp = new THREE.Group();
+    grp.position.set(cx, baseY, cz);
+    this.root.add(grp);
+
+    const capMat = this.mats.special.lightCasing;
+    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.82, 0.42, 16), capMat);
+    bot.position.y = 0.21;
+    grp.add(bot);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.42, 16), capMat);
+    top.position.y = height - 0.21;
+    grp.add(top);
+
+    const tube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.64, 0.64, height - 0.8, 16),
+      this.mats.special.bioTubeGlow
+    );
+    tube.position.y = height * 0.5;
+    grp.add(tube);
+
+    const light = new THREE.PointLight(0x22d3ee, 5.5, 11, 1.6);
+    light.position.y = height * 0.55;
+    grp.add(light);
+
+    this.physics.addStaticBox(cx, baseY + height * 0.5, cz, 1.5, height, 1.5);
+    this.staticMeshes.push(bot, tube);
+  }
+
+  public registerHardpointSpot(
+    id: string,
+    name: string,
+    floorLabel: string,
+    pos: THREE.Vector3,
+    radius = 4.0
+  ): void {
+    this.hardpointSpots.push({
+      id,
+      name,
+      floorLabel,
+      position: pos.clone(),
+      radius
+    });
   }
 
   public addSofa(cx: number, baseY: number, cz: number, rotY = 0): void {

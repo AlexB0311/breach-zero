@@ -139,7 +139,13 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
 
     const bus = this.ctx.createGain();
-    bus.gain.value = suppressed ? 0.32 : category === 'shotgun' || category === 'dmr' ? 0.92 : 0.72;
+    bus.gain.value = suppressed
+      ? 0.32
+      : category === 'shotgun' || category === 'dmr'
+      ? 0.92
+      : category === 'lmg'
+      ? 0.84
+      : 0.72;
     this.connectOutput(bus, worldPos, occluded, !suppressed);
 
     // 1. Sub-bass punch thump
@@ -147,7 +153,15 @@ export class AudioEngine {
     const oscGain = this.ctx.createGain();
     osc.type = 'triangle';
     const baseF =
-      category === 'shotgun' ? 115 : category === 'dmr' ? 140 : category === 'smg' ? 190 : 155;
+      category === 'shotgun'
+        ? 115
+        : category === 'lmg'
+        ? 128
+        : category === 'dmr'
+        ? 140
+        : category === 'smg'
+        ? 190
+        : 155;
     osc.frequency.setValueAtTime(suppressed ? baseF * 1.4 : baseF, now);
     osc.frequency.exponentialRampToValueAtTime(34, now + (suppressed ? 0.05 : 0.11));
     oscGain.gain.setValueAtTime(suppressed ? 0.35 : 0.85, now);
@@ -162,9 +176,20 @@ export class AudioEngine {
     noise.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = suppressed ? 'bandpass' : 'highpass';
-    filter.frequency.setValueAtTime(suppressed ? 1600 : category === 'shotgun' ? 350 : 700, now);
+    filter.frequency.setValueAtTime(
+      suppressed ? 1600 : category === 'shotgun' ? 350 : category === 'lmg' ? 520 : 700,
+      now
+    );
     const nGain = this.ctx.createGain();
-    const dur = suppressed ? 0.065 : category === 'shotgun' ? 0.28 : category === 'dmr' ? 0.22 : 0.14;
+    const dur = suppressed
+      ? 0.065
+      : category === 'shotgun'
+      ? 0.28
+      : category === 'dmr'
+      ? 0.22
+      : category === 'lmg'
+      ? 0.18
+      : 0.14;
     nGain.gain.setValueAtTime(suppressed ? 0.45 : 0.95, now);
     nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     noise.connect(filter);
@@ -450,5 +475,41 @@ export class AudioEngine {
     this.connectOutput(g, worldPos, false, true);
     o.start(now);
     o.stop(now + 0.07);
+  }
+
+  public playThermiteSizzle(worldPos: THREE.Vector3): void {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2800, now);
+    bp.frequency.linearRampToValueAtTime(4200, now + 0.9);
+    bp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.35, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
+    n.connect(bp);
+    bp.connect(g);
+    this.connectOutput(g, worldPos, false, true);
+    n.start(now);
+    n.stop(now + 0.95);
+  }
+
+  public playAdrenalineRush(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(180, now);
+    o.frequency.exponentialRampToValueAtTime(760, now + 0.35);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    o.connect(g);
+    this.connectOutput(g, undefined, false, false);
+    o.start(now);
+    o.stop(now + 0.45);
   }
 }

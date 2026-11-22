@@ -19,7 +19,7 @@ const MIME_TYPES = {
   '.wasm': 'application/wasm'
 };
 
-const outDir = process.argv[2] || path.resolve(__dirname, '..', 'verify_shots_v2');
+const outDir = process.argv[2] || path.resolve(__dirname, '..', 'verify_shots_v3');
 fs.mkdirSync(outDir, { recursive: true });
 
 function startServer(distDir) {
@@ -67,76 +67,83 @@ app.whenReady().then(async () => {
 
   await win.loadURL(`http://127.0.0.1:${port}/index.html`);
 
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 60; i++) {
     const ready = await win.webContents.executeJavaScript(
       `Boolean(window.__BREACH_ZERO__ && document.getElementById('loading-screen').classList.contains('hidden'))`
     );
     if (ready) break;
     await wait(250);
   }
-  await wait(800);
-
-  // Shot 1: Main Menu v2 previewing Citadel Bank live 3D flyby!
-  await win.webContents.executeJavaScript(`
-    document.querySelector('[data-map="citadel_bank"]')?.click();
-  `);
   await wait(900);
-  fs.writeFileSync(path.join(outDir, '01_menu_citadel_bank.png'), (await win.webContents.capturePage()).toPNG());
 
-  // Shot 2: Online P2P Lobby modal check
-  await win.webContents.executeJavaScript(`document.getElementById('btn-open-online').click();`);
-  await wait(300);
-  fs.writeFileSync(path.join(outDir, '02_online_lobby.png'), (await win.webContents.capturePage()).toPNG());
-  await win.webContents.executeJavaScript(`document.getElementById('btn-online-close').click();`);
-  await wait(200);
+  const captureClean = async (filename) => {
+    await win.webContents.executeJavaScript(
+      `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))))`
+    );
+    fs.writeFileSync(path.join(outDir, filename), (await win.webContents.capturePage()).toPNG());
+  };
 
-  // Shot 3: CITADEL BANK — BOMB R6 MODE (Defense inside Grand Atrium + Marble + Vault Bomb + Wall Reinforcement!)
-  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('bomb', 'citadel_bank', 'bravo');`);
-  await wait(1100);
-  const bankBombState = await win.webContents.executeJavaScript(`
+  // Shot 1: V3.0 AAA Multi-Tab Command Hub over snowy Alpine Chalet live 3D flyby!
+  await captureClean('01_menu_play.png');
+
+  // Shot 2: Live 3D Armory Gunsmith Studio with Prestige Gold AK-12!
+  const armoryDebug = await win.webContents.executeJavaScript(`
     (() => {
-      const bz = window.__BREACH_ZERO__.app;
-      bz.physics.teleportPlayer({ x: -1.5, y: 0.1, z: 8.5 });
-      bz.player.yaw = 0.25;
-      bz.player.pitch = 0.04;
-      const reinforced = bz.destruction.reinforceSoftWall('bank_gf_sw2', false);
-      return { reinforced, state: window.__BREACH_ZERO__.getState() };
+      document.querySelector('#hub-nav [data-tab="armory"]')?.click();
+      window.__BREACH_ZERO__.selectLoadout(2);
+      const ld = window.__BREACH_ZERO__.app.loadouts[2];
+      ld.primaryCustom.camo = 'gold';
+      ld.primaryCustom.grip = 'laser';
+      ld.primaryCustom.optic = 'acog';
+      ld.primaryCustom.muzzle = 'suppressor';
+      window.__BREACH_ZERO__.openTab('armory');
+      return {
+        activeTab: window.__BREACH_ZERO__.getState().activeTab,
+        armoryClassActive: document.getElementById('tab-armory')?.classList.contains('active'),
+        armoryChildren: window.__BREACH_ZERO__.app.renderer.armoryWeaponAnchor.children.length
+      };
     })()
   `);
-  await wait(900);
-  fs.writeFileSync(path.join(outDir, '03_citadel_bank_bomb.png'), (await win.webContents.capturePage()).toPNG());
+  await wait(800);
+  await captureClean('02_armory_gunsmith_3d.png');
 
-  // Shot 4: PORT KRAKEN — CAPTURE THE FLAG (CTF) MODE (Containers, Skybridge, Waving Flags, Floodlights, Rain!)
-  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('ctf', 'port_kraken', 'alpha');`);
+  // Shot 3: 12 Operators Gallery!
+  await win.webContents.executeJavaScript(`document.querySelector('#hub-nav [data-tab="operators"]')?.click();`);
+  await wait(350);
+  await captureClean('03_operators_12.png');
+
+  // Shot 4: ALPINE CHALET — HARDPOINT MODE (Great Room Fireplace + Glowing Capture Beacon + Snow!)
+  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('hardpoint', 'alpine_chalet', 'alpha');`);
   await wait(1100);
-  const krakenCtfState = await win.webContents.executeJavaScript(`
+  const chaletState = await win.webContents.executeJavaScript(`
     (() => {
       const bz = window.__BREACH_ZERO__.app;
-      bz.physics.teleportPlayer({ x: -1.5, y: 0.1, z: 18.5 });
-      bz.player.yaw = -0.05;
+      bz.physics.teleportPlayer({ x: -3.2, y: 0.1, z: 7.4 });
+      bz.player.yaw = -0.32;
+      bz.player.pitch = 0.04;
+      window.__BREACH_ZERO__.fireOnce();
+      return window.__BREACH_ZERO__.getState();
+    })()
+  `);
+  await wait(800);
+  await captureClean('04_alpine_chalet_hardpoint.png');
+
+  // Shot 5: METRO // LABS — GUN GAME MODE (Twin Subway Train Cars + Glazed Concourse Bridge + Bio-Lab!)
+  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('gungame', 'metro_labs', 'alpha');`);
+  await wait(1100);
+  const metroState = await win.webContents.executeJavaScript(`
+    (() => {
+      const bz = window.__BREACH_ZERO__.app;
+      bz.physics.teleportPlayer({ x: -0.4, y: 0.1, z: 16.5 });
+      bz.player.yaw = -0.14;
       bz.player.pitch = 0.06;
       return window.__BREACH_ZERO__.getState();
     })()
   `);
-  await wait(900);
-  fs.writeFileSync(path.join(outDir, '04_port_kraken_ctf.png'), (await win.webContents.capturePage()).toPNG());
+  await wait(800);
+  await captureClean('05_metro_labs_gungame.png');
 
-  // Shot 5: VILLA KILO Upgraded — Exterior SWAT Van + Volumetric Floodlights + Rain + Pine Backdrop!
-  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('domination', 'villa_kilo', 'alpha');`);
-  await wait(1100);
-  const villaState = await win.webContents.executeJavaScript(`
-    (() => {
-      const bz = window.__BREACH_ZERO__.app;
-      bz.physics.teleportPlayer({ x: -5.5, y: 0.1, z: 24.0 });
-      bz.player.yaw = 0.18;
-      bz.player.pitch = 0.05;
-      return window.__BREACH_ZERO__.getState();
-    })()
-  `);
-  await wait(900);
-  fs.writeFileSync(path.join(outDir, '05_villa_kilo_v2.png'), (await win.webContents.capturePage()).toPNG());
-
-  const report = { bankBombState, krakenCtfState, villaState, errors };
+  const report = { armoryDebug, chaletState, metroState, errors };
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 
   server.close();

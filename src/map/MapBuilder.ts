@@ -7,7 +7,9 @@ import { MapContext } from './MapProps';
 import { buildVillaKilo } from './maps/buildVillaKilo';
 import { buildCitadelBank } from './maps/buildCitadelBank';
 import { buildPortKraken } from './maps/buildPortKraken';
-import { BombSite, CtfFlag, DominationZone, MapId, RappelAnchor, Team } from '../types';
+import { buildAlpineChalet } from './maps/buildAlpineChalet';
+import { buildMetroLabs } from './maps/buildMetroLabs';
+import { BombSite, CtfFlag, DominationZone, HardpointSpot, MapId, RappelAnchor, Team } from '../types';
 
 export interface MapMeta {
   id: MapId;
@@ -17,6 +19,18 @@ export interface MapMeta {
 }
 
 export const MAPS: MapMeta[] = [
+  {
+    id: 'alpine_chalet',
+    name: 'ALPINE CHALET',
+    subtitle: '3 étages · Cheminée, Cave à vin, Neige alpine',
+    tag: 'NEW · R6 CHALET'
+  },
+  {
+    id: 'metro_labs',
+    name: 'METRO // LABS',
+    subtitle: 'Rames de métro traversables, Labo Bio-Confinement',
+    tag: 'NEW · LABS CQB'
+  },
   {
     id: 'villa_kilo',
     name: 'VILLA KILO',
@@ -42,6 +56,7 @@ export interface BuiltMap {
   root: THREE.Group;
   staticMeshes: THREE.Object3D[];
   domZones: DominationZone[];
+  hardpointSpots: HardpointSpot[];
   bombSites: BombSite[];
   ctfFlags: CtfFlag[];
   rappelAnchors: RappelAnchor[];
@@ -49,6 +64,7 @@ export interface BuiltMap {
   bombDefenseSpawns: THREE.Vector3[];
   radarRects: { x: number; z: number; w: number; d: number }[];
   rainLines?: THREE.LineSegments;
+  snowPoints?: THREE.Points;
   flybyRadius: number;
   flybyHeight: number;
 }
@@ -77,7 +93,11 @@ export class MapBuilder {
     this.currentRoot = ctx.root;
 
     const out =
-      mapId === 'citadel_bank'
+      mapId === 'alpine_chalet'
+        ? buildAlpineChalet(ctx, this.nav)
+        : mapId === 'metro_labs'
+        ? buildMetroLabs(ctx, this.nav)
+        : mapId === 'citadel_bank'
         ? buildCitadelBank(ctx, this.nav)
         : mapId === 'port_kraken'
         ? buildPortKraken(ctx, this.nav)
@@ -88,6 +108,7 @@ export class MapBuilder {
       root: ctx.root,
       staticMeshes: ctx.staticMeshes,
       domZones: ctx.domZones,
+      hardpointSpots: ctx.hardpointSpots,
       bombSites: ctx.bombSites,
       ctfFlags: ctx.ctfFlags,
       rappelAnchors: out.rappelAnchors,
@@ -95,6 +116,7 @@ export class MapBuilder {
       bombDefenseSpawns: out.bombDefenseSpawns,
       radarRects: ctx.radarRects,
       rainLines: ctx.rainLines,
+      snowPoints: ctx.snowPoints,
       flybyRadius: out.flybyRadius,
       flybyHeight: out.flybyHeight
     };

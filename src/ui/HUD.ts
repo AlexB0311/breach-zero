@@ -6,11 +6,12 @@ import {
   CtfFlag,
   DominationZone,
   GameConfig,
+  HardpointSpot,
   KillFeedItem,
   PingMarker,
   Team
 } from '../types';
-import { OPERATORS } from '../config/operators';
+import { GUN_GAME_LADDER, OPERATORS } from '../config/operators';
 import { MAPS } from '../map/MapBuilder';
 import { PlayerController } from '../entities/PlayerController';
 import { BotEntity } from '../entities/BotEntity';
@@ -28,6 +29,10 @@ export interface HudUpdateContext {
   plantedSite: BombSite | null;
   plantProgress: number;
   bombActionPrompt: string | null;
+  activeHardpoint: HardpointSpot | null;
+  hardpointTimer: number;
+  hardpointOwner: Team | 'neutral' | 'contested';
+  gunGameTier: number;
   reinforcementsLeft: number;
   canReinforceWall: boolean;
   playerCarryingFlag: boolean;
@@ -62,6 +67,8 @@ export class HUD {
   private elCtfPillA = document.getElementById('ctf-pill-a')!;
   private elCtfPillB = document.getElementById('ctf-pill-b')!;
   private elBombPhase = document.getElementById('hud-bomb-phase')!;
+  private elHpPill = document.getElementById('hud-hardpoint-pill')!;
+  private elGgPill = document.getElementById('hud-gungame-pill')!;
   private elHeading = document.getElementById('compass-heading')!;
   private elFloor = document.getElementById('floor-callout')!;
 
@@ -90,6 +97,7 @@ export class HUD {
   private elLight = document.getElementById('hud-light')!;
   private elRappel = document.getElementById('hud-rappel')!;
   private elFlagCarry = document.getElementById('hud-flag-carry')!;
+  private elAdrenaline = document.getElementById('hud-adrenaline')!;
   private elHp = document.getElementById('hud-hp')!;
   private elHpFill = document.getElementById('hud-hp-fill')!;
   private elHpOver = document.getElementById('hud-hp-over')!;
@@ -138,6 +146,7 @@ export class HUD {
   private bannerTimer = 0;
   private hitmarkerTimer = 0;
   private lastKillfeedHash = '';
+  private lastCrosshairColor = '';
   private projVec = new THREE.Vector3();
 
   public show(visible: boolean): void {
@@ -260,6 +269,10 @@ export class HUD {
       plantedSite,
       plantProgress,
       bombActionPrompt,
+      activeHardpoint,
+      hardpointTimer,
+      hardpointOwner,
+      gunGameTier,
       reinforcementsLeft,
       canReinforceWall,
       playerCarryingFlag,
@@ -288,9 +301,23 @@ export class HUD {
       if (this.hitmarkerTimer <= 0) this.elHitmarker.style.opacity = '0';
     }
 
-    // Team Labels (Attack/Defense in Bomb!)
-    this.elLblA.textContent = config.mode === 'bomb' ? 'ATTAQUE' : 'ALPHA';
-    this.elLblB.textContent = config.mode === 'bomb' ? 'DÉFENSE' : 'BRAVO';
+    // Apply custom crosshair color
+    const xcol = config.crosshairColor || '#ffffff';
+    if (xcol !== this.lastCrosshairColor) {
+      this.lastCrosshairColor = xcol;
+      this.elCrosshair.querySelectorAll('i').forEach((bar) => {
+        (bar as HTMLElement).style.background = xcol;
+      });
+    }
+
+    const isDom = config.mode === 'domination';
+    const isCtf = config.mode === 'ctf';
+    const isBomb = config.mode === 'bomb';
+    const isHp = config.mode === 'hardpoint';
+    const isGg = config.mode === 'gungame';
+
+    this.elLblA.textContent = isBomb ? 'ATTAQUE' : isGg ? 'VOUS' : 'ALPHA';
+    this.elLblB.textContent = isBomb ? 'DÉFENSE' : isGg ? 'LEADER IA' : 'BRAVO';
     this.elScoreA.textContent = String(scores.alpha);
     this.elScoreB.textContent = String(scores.bravo);
 
@@ -298,7 +325,9 @@ export class HUD {
       domination: `CONQUÊTE · ${config.scoreLimitDom} PTS`,
       tdm: `MATCH À MORT · ${config.scoreLimitTdm} KILLS`,
       bomb: `BOMBE R6 · 1ER À ${config.roundsToWinBomb} MANCHES`,
-      ctf: `CAPTURE DRAPEAU · 1ER À ${config.scoreLimitCtf}`
+      ctf: `CAPTURE DRAPEAU · 1ER À ${config.scoreLimitCtf}`,
+      hardpoint: `POINT STRATÉGIQUE · ${config.scoreLimitHardpoint} PTS`,
+      gungame: `JEU D’ARMES FFA · ${GUN_GAME_LADDER.length} ARMES`
     };
     this.elModeLabel.textContent = modeTitles[config.mode] || config.mode.toUpperCase();
 
@@ -312,16 +341,26 @@ export class HUD {
         .filter((s) => s.team === team)
         .map((s) => `<div class="pip ${s.alive ? 'alive' : 'dead'}"></div>`)
         .join('');
-    this.elPipsA.innerHTML = renderPips('alpha');
-    this.elPipsB.innerHTML = renderPips('bravo');
+    this.elPipsA.innerHTML = isGg ? '' : renderPips('alpha');
+    this.elPipsB.innerHTML = isGg ? '' : renderPips('bravo');
 
-    // Mode-specific center widgets
-    const isDom = config.mode === 'domination';
-    const isCtf = config.mode === 'ctf';
-    const isBomb = config.mode === 'bomb';
     this.elDomZones.classList.toggle('hidden', !isDom);
     this.elCtfStrip.classList.toggle('hidden', !isCtf);
     this.elBombPhase.classList.toggle('hidden', !isBomb);
+    this.elHpPill.classList.toggle('hidden', !isHp);
+    this.elGgPill.classList.toggle('hidden', !isGg);
+
+    if (isHp && activeHardpoint) {
+      this.elHpPill.className = hardpointOwner === 'neutral' ? '' : hardpointOwner;
+      this.elHpPill.textContent =
+        hardpointOwner === 'contested'
+          ? `◈ CONTESTÉ : ${activeHardpoint.name} · ${Math.ceil(hardpointTimer)}s`
+          : `◈ ${activeHardpoint.name} (${activeHardpoint.floorLabel}) · ${Math.ceil(hardpointTimer)}s`;
+    }
+
+    if (isGg) {
+      this.elGgPill.textContent = `★ ARME ${Math.min(gunGameTier + 1, GUN_GAME_LADDER.length)}/${GUN_GAME_LADDER.length} · ${player.getCurrentWeapon().name}`;
+    }
 
     if (isBomb) {
       this.elBombPhase.classList.toggle('planted', bombPhase === 'planted');
@@ -344,7 +383,6 @@ export class HUD {
       this.elCtfPillB.textContent = `⚑ BRAVO : ${fmt(flB)}`;
     }
 
-    // Progress bar (Domination capture OR Bomb plant/defuse!)
     if (isDom) {
       for (const z of domZones) {
         const pill = this.elDomZones.querySelector(`[data-zone="${z.id}"]`) as HTMLElement | null;
@@ -381,13 +419,11 @@ export class HUD {
       this.elCapWrap.classList.add('hidden');
     }
 
-    // Compass & Floor Callout
     const deg = (((-player.yaw * 180) / Math.PI) % 360 + 360) % 360;
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
     this.elHeading.textContent = `${dirs[Math.round(deg / 45) % 8]} ${String(Math.round(deg)).padStart(3, '0')}°`;
     this.elFloor.textContent = droneActive ? 'DRONE RECON' : player.getFloorLabel();
 
-    // Operator & HP
     this.elOpHex.textContent = player.operator.icon;
     this.elOpHex.style.background = player.operator.color;
     this.elOpName.textContent = `${player.operator.codename}`;
@@ -397,6 +433,7 @@ export class HUD {
     this.elLight.classList.toggle('hidden', !flashlightOn);
     this.elRappel.classList.toggle('hidden', !player.rappelling);
     this.elFlagCarry.classList.toggle('hidden', !playerCarryingFlag);
+    this.elAdrenaline.classList.toggle('hidden', player.adrenalineTimer <= 0);
 
     this.elHp.textContent = String(Math.ceil(player.hp));
     const hpPct = Math.min(100, (player.hp / player.maxHp) * 100);
@@ -405,7 +442,6 @@ export class HUD {
     this.elHpFill.classList.toggle('low', player.hp <= 30);
     this.elHpOver.style.width = `${overPct}%`;
 
-    // Weapon & Loadout
     const w = player.getCurrentWeapon();
     const ammo = player.getCurrentAmmo();
     this.elFiremode.textContent = player.reloading ? 'RECHARGEMENT...' : w.automatic ? 'AUTO' : 'SEMI';
@@ -416,12 +452,12 @@ export class HUD {
 
     this.elSlotP.classList.toggle('active', player.activeSlot === 'primary');
     this.elSlotS.classList.toggle('active', player.activeSlot === 'secondary');
-    this.elSlotPName.textContent = player.operator.primary.name.split(' ')[0];
-    this.elSlotSName.textContent = player.operator.secondary.name.split(' ')[0];
-    this.elSlotGName.textContent = player.operator.gadget.name.split(' ')[0];
+    this.elSlotPName.textContent = player.activePrimary.name.split(' ')[0];
+    this.elSlotSName.textContent = player.activeSecondary.name.split(' ')[0];
+    this.elSlotGName.textContent = player.activeGadgetName.split(' ')[0];
     this.elSlotGCnt.textContent = String(player.gadgetCount);
     this.elSlotG.classList.toggle('empty', player.gadgetCount <= 0);
-    this.elSlotTName.textContent = player.operator.throwable.name.split(' ')[0];
+    this.elSlotTName.textContent = player.activeThrowableName.split(' ')[0];
     this.elSlotTCnt.textContent = String(player.throwableCount);
     this.elSlotT.classList.toggle('empty', player.throwableCount <= 0);
 
@@ -430,7 +466,6 @@ export class HUD {
     this.elSlotRCnt.textContent = String(reinforcementsLeft);
     this.elSlotR.classList.toggle('empty', reinforcementsLeft <= 0);
 
-    // Overlays
     const scopedThermal = !droneActive && player.ads && w.sight === 'thermal' && !player.reloading;
     const scopedAcog = !droneActive && player.ads && w.sight === 'acog' && !player.reloading;
     this.elFxThermal.classList.toggle('hidden', !scopedThermal);
@@ -441,11 +476,9 @@ export class HUD {
     const lowHpBlood = player.alive && player.hp < 35 ? (35 - player.hp) / 50 : 0;
     this.elFxBlood.style.opacity = String(Math.min(0.92, Math.max(player.bloodFlash, lowHpBlood)).toFixed(3));
 
-    // Spectator bar (Bomb mode)
     this.elSpecBar.classList.toggle('hidden', !spectatingName);
     if (spectatingName) this.elSpecName.textContent = spectatingName;
 
-    // Contextual Prompt
     if (bombActionPrompt) {
       this.elPrompt.classList.remove('hidden');
       this.elPrompt.innerHTML = `<kbd>F</kbd> ${bombActionPrompt}`;
@@ -479,7 +512,6 @@ export class HUD {
     const netTxt = isOnline ? ` · ONLINE ${onlinePingMs > 0 ? `${onlinePingMs}ms` : 'HOST'}` : '';
     this.elFps.textContent = `${fpsTxt}${netTxt}`;
 
-    // Killfeed
     const kfHash = killFeed.map((k) => `${k.killer}${k.victim}${k.time}`).join('|');
     if (kfHash !== this.lastKillfeedHash) {
       this.lastKillfeedHash = kfHash;
@@ -496,13 +528,37 @@ export class HUD {
         .join('');
     }
 
-    this.renderWorldMarkers(config, domZones, bombSites, ctfFlags, plantedSite, bots, pings, camera);
-    this.renderRadar(config, player, radarRects, domZones, bombSites, ctfFlags, bots, pings, camera.position);
+    this.renderWorldMarkers(
+      config,
+      domZones,
+      activeHardpoint,
+      hardpointOwner,
+      bombSites,
+      ctfFlags,
+      plantedSite,
+      bots,
+      pings,
+      camera
+    );
+    this.renderRadar(
+      config,
+      player,
+      radarRects,
+      domZones,
+      activeHardpoint,
+      bombSites,
+      ctfFlags,
+      bots,
+      pings,
+      camera.position
+    );
   }
 
   private renderWorldMarkers(
     config: GameConfig,
     domZones: DominationZone[],
+    activeHardpoint: HardpointSpot | null,
+    hardpointOwner: Team | 'neutral' | 'contested',
     bombSites: BombSite[],
     ctfFlags: CtfFlag[],
     plantedSite: BombSite | null,
@@ -536,6 +592,19 @@ export class HUD {
       }
     }
 
+    if (config.mode === 'hardpoint' && activeHardpoint) {
+      const p = proj(
+        new THREE.Vector3(activeHardpoint.position.x, activeHardpoint.position.y + 2.0, activeHardpoint.position.z)
+      );
+      if (p) {
+        const cls = hardpointOwner === 'neutral' ? 'contested' : hardpointOwner;
+        html.push(
+          `<div class="w-marker ${cls}" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">` +
+            `<div class="w-zone-dia"><span>◈</span></div><div class="w-dist">${activeHardpoint.name} ${p.dist}m</div></div>`
+        );
+      }
+    }
+
     if (config.mode === 'bomb') {
       for (const bs of bombSites) {
         const p = proj(new THREE.Vector3(bs.position.x, bs.position.y + 1.7, bs.position.z));
@@ -560,10 +629,10 @@ export class HUD {
       }
     }
 
-    // Friendly remote/bot callsign markers & sonar-tagged enemy markers!
+    const isFfa = config.mode === 'gungame';
     for (const b of bots) {
       if (!b.alive) continue;
-      if (b.team === config.playerTeam && b.isRemotePlayer) {
+      if (!isFfa && b.team === config.playerTeam && b.isRemotePlayer) {
         const p = proj(new THREE.Vector3(b.position.x, b.position.y + 2.05, b.position.z));
         if (p && p.dist < 40) {
           html.push(
@@ -571,7 +640,7 @@ export class HUD {
               `<div class="w-ping order" style="color:#38bdf8">${b.name}</div></div>`
           );
         }
-      } else if (b.team !== config.playerTeam && b.taggedUntil >= now) {
+      } else if ((isFfa || b.team !== config.playerTeam) && b.taggedUntil >= now) {
         const p = proj(new THREE.Vector3(b.position.x, b.position.y + 1.95, b.position.z));
         if (p) {
           html.push(
@@ -600,6 +669,7 @@ export class HUD {
     player: PlayerController,
     radarRects: { x: number; z: number; w: number; d: number }[],
     domZones: DominationZone[],
+    activeHardpoint: HardpointSpot | null,
     bombSites: BombSite[],
     ctfFlags: CtfFlag[],
     bots: BotEntity[],
@@ -634,7 +704,6 @@ export class HUD {
       y: (wz - playerPos.z) * scale
     });
 
-    // Dynamic Map Building Blueprint!
     ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
     ctx.lineWidth = 1.5;
@@ -666,6 +735,8 @@ export class HUD {
         const col = z.contested ? '#f5c400' : z.owner === 'alpha' ? '#38bdf8' : z.owner === 'bravo' ? '#f97316' : '#cbd5e1';
         drawObjDot(z.position.x, z.position.z, col, z.id);
       }
+    } else if (config.mode === 'hardpoint' && activeHardpoint) {
+      drawObjDot(activeHardpoint.position.x, activeHardpoint.position.z, '#facc15', '◈');
     } else if (config.mode === 'bomb') {
       for (const bs of bombSites) {
         drawObjDot(bs.position.x, bs.position.z, '#facc15', bs.id);
@@ -677,10 +748,11 @@ export class HUD {
     }
 
     const now = performance.now() / 1000;
+    const isFfa = config.mode === 'gungame';
     for (const b of bots) {
       if (!b.alive) continue;
       const p = toR(b.position.x, b.position.z);
-      if (b.team === config.playerTeam) {
+      if (!isFfa && b.team === config.playerTeam) {
         ctx.fillStyle = b.isRemotePlayer ? '#22c55e' : '#38bdf8';
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);

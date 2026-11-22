@@ -91,6 +91,7 @@ export class DestructionSystem {
   public lights: DestructibleLight[] = [];
 
   public onNetEvent?: (evt: DestructionNetEvent) => void;
+  public onCellsBroken?: (count: number) => void;
 
   private meshMap = new Map<
     string,
@@ -525,6 +526,7 @@ export class DestructionSystem {
     this.vfx.spawnPhysicsDebris(cell.center, this.mats.getPBR('plaster', 1, 1), 4, 0.16, 3.8);
     this.vfx.spawnDustBurst(cell.center, new THREE.Vector3(0, 1, 0), 4, 0.75);
     this.audio.playBreakSurface('plaster', cell.center);
+    this.onCellsBroken?.(1);
 
     if (wall.portalId) {
       const lowerBroken = wall.cells.filter((c) => c.broken && c.row <= 2).length;

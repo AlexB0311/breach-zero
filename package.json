@@ -1,7 +1,7 @@
 {
   "name": "breach-zero",
-  "version": "2.0.0",
-  "description": "BREACH // ZERO — Tactical 3D FPS inspired by Rainbow Six Siege & Call of Duty (Three.js PBR, Rapier3D Physics, Micro-Destruction, TDM & Domination)",
+  "version": "3.0.0",
+  "description": "BREACH // ZERO v3.0 Operation Apex — Tactical 3D FPS (5 Maps, 6 Modes, 12 Operators, 16 Weapons, Live 3D Gunsmith, Online P2P WebRTC)",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { CamoId } from '../types';
+import { CAMOS } from '../config/loadouts';
 
 export type TextureSetKey =
   | 'brick'
@@ -16,7 +18,13 @@ export type TextureSetKey =
   | 'container'
   | 'carpet'
   | 'stone_tile'
-  | 'rust_metal';
+  | 'rust_metal'
+  | 'snow'
+  | 'asphalt_snow'
+  | 'lab_tile'
+  | 'terrazzo'
+  | 'painted_concrete'
+  | 'bark';
 
 interface LoadedTextureSet {
   diff?: THREE.Texture;
@@ -28,6 +36,7 @@ export class MaterialLibrary {
   private loader = new THREE.TextureLoader();
   private sets = new Map<TextureSetKey, LoadedTextureSet>();
   private cache = new Map<string, THREE.Material>();
+  private camoCache = new Map<CamoId, THREE.MeshStandardMaterial>();
   private maxAniso = 8;
 
   public special!: {
@@ -56,10 +65,14 @@ export class MaterialLibrary {
     tireRubber: THREE.MeshStandardMaterial;
     headlightGlow: THREE.MeshStandardMaterial;
     redEmergency: THREE.MeshStandardMaterial;
+    fireGlow: THREE.MeshStandardMaterial;
+    bioTubeGlow: THREE.MeshStandardMaterial;
     pineFoliage: THREE.MeshStandardMaterial;
+    snowPineFoliage: THREE.MeshStandardMaterial;
     cityTower: THREE.MeshStandardMaterial;
     volumetricBeamBlue: THREE.MeshBasicMaterial;
     volumetricBeamWarm: THREE.MeshBasicMaterial;
+    bulletHole: THREE.MeshBasicMaterial;
     bloodDecal: THREE.MeshBasicMaterial;
     bloodPool: THREE.MeshBasicMaterial;
     smokeSprite: THREE.SpriteMaterial;
@@ -83,7 +96,7 @@ export class MaterialLibrary {
       const res = await fetch('./assets/manifest.json');
       if (res.ok) manifest = await res.json();
     } catch {
-      // fallback to procedural materials
+      // fallback
     }
 
     const keys: TextureSetKey[] = [
@@ -102,7 +115,13 @@ export class MaterialLibrary {
       'container',
       'carpet',
       'stone_tile',
-      'rust_metal'
+      'rust_metal',
+      'snow',
+      'asphalt_snow',
+      'lab_tile',
+      'terrazzo',
+      'painted_concrete',
+      'bark'
     ];
 
     let done = 0;
@@ -140,6 +159,79 @@ export class MaterialLibrary {
     );
 
     this.buildSpecialMaterials();
+  }
+
+  public getCamoMaterial(camoId: CamoId = 'carbon'): THREE.MeshStandardMaterial {
+    const existing = this.camoCache.get(camoId);
+    if (existing) return existing;
+
+    const def = CAMOS.find((c) => c.id === camoId) || CAMOS[0];
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = def.primary;
+    ctx.fillRect(0, 0, 256, 256);
+
+    if (camoId === 'carbon') {
+      ctx.fillStyle = def.secondary;
+      for (let y = 0; y < 256; y += 8) {
+        for (let x = (y % 16 === 0 ? 0 : 4); x < 256; x += 8) {
+          ctx.fillRect(x, y, 4, 4);
+        }
+      }
+    } else if (camoId === 'cyber') {
+      ctx.strokeStyle = def.accent;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 24; i++) {
+        const x = (i * 37) % 240;
+        const y = (i * 53) % 240;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 42, y);
+        ctx.lineTo(x + 56, y + 14);
+        ctx.stroke();
+      }
+    } else if (camoId === 'gold') {
+      const gr = ctx.createLinearGradient(0, 0, 256, 256);
+      gr.addColorStop(0, '#c6921d');
+      gr.addColorStop(0.5, '#f6d365');
+      gr.addColorStop(1, '#9c6f12');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      for (let y = 0; y < 256; y += 4) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+    } else {
+      // Digital tactical splinter camo blocks (Arctic / Desert / Crimson / Emerald)
+      for (let i = 0; i < 55; i++) {
+        ctx.fillStyle = i % 4 === 0 ? def.accent : def.secondary;
+        const w = 16 + ((i * 19) % 44);
+        const h = 10 + ((i * 23) % 28);
+        ctx.fillRect((i * 47) % 240, (i * 71) % 240, w, h);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.maxAniso;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      normalMap: this.sets.get('metal')?.nor,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      metalness: def.metalness,
+      roughness: def.roughness
+    });
+    this.camoCache.set(camoId, mat);
+    return mat;
   }
 
   public getPBR(
@@ -185,7 +277,13 @@ export class MaterialLibrary {
       container: 0x2c4b68,
       carpet: 0x383230,
       stone_tile: 0x6e7175,
-      rust_metal: 0x543b30
+      rust_metal: 0x543b30,
+      snow: 0xdbe6f0,
+      asphalt_snow: 0x56606b,
+      lab_tile: 0xcad3db,
+      terrazzo: 0x8b929a,
+      painted_concrete: 0x49535e,
+      bark: 0x4e3927
     };
 
     const isMetallic = key === 'metal' || key === 'garage_metal' || key === 'container' || key === 'rust_metal';
@@ -197,7 +295,7 @@ export class MaterialLibrary {
       normalScale: new THREE.Vector2(opts?.normalScale ?? 1.15, opts?.normalScale ?? 1.15),
       roughnessMap: cloneWithRepeat(set?.rough),
       roughness: opts?.roughness ?? (set?.rough ? 0.9 : 0.78),
-      metalness: opts?.metalness ?? (isMetallic ? 0.62 : 0.06)
+      metalness: opts?.metalness ?? (isMetallic ? 0.52 : 0.06)
     });
 
     this.cache.set(cacheKey, mat);
@@ -205,7 +303,7 @@ export class MaterialLibrary {
   }
 
   private buildSpecialMaterials(): void {
-    // Iconic R6 Wooden Barricade with Yellow-Black Hazard X-Stripe
+    // Barricade plank texture
     const barricadeCanvas = document.createElement('canvas');
     barricadeCanvas.width = 512;
     barricadeCanvas.height = 128;
@@ -232,7 +330,7 @@ export class MaterialLibrary {
     barTex.colorSpace = THREE.SRGBColorSpace;
     barTex.anisotropy = this.maxAniso;
 
-    // Reinforced Steel Wall Canvas (R6 Defense Reinforcement!)
+    // Reinforced Steel Wall Canvas
     const reinfCanvas = document.createElement('canvas');
     reinfCanvas.width = 256;
     reinfCanvas.height = 256;
@@ -260,7 +358,21 @@ export class MaterialLibrary {
     reinfTex.wrapT = THREE.RepeatWrapping;
     reinfTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Volumetric light gradient canvas
+    // Radial Bullet Hole Scorch Texture (crisp round chip instead of square black box!)
+    const bhCanvas = document.createElement('canvas');
+    bhCanvas.width = 64;
+    bhCanvas.height = 64;
+    const bhx = bhCanvas.getContext('2d')!;
+    const bhg = bhx.createRadialGradient(32, 32, 3, 32, 32, 28);
+    bhg.addColorStop(0, 'rgba(5, 6, 8, 0.96)');
+    bhg.addColorStop(0.32, 'rgba(24, 24, 26, 0.85)');
+    bhg.addColorStop(0.6, 'rgba(90, 86, 80, 0.35)');
+    bhg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bhx.fillStyle = bhg;
+    bhx.fillRect(0, 0, 64, 64);
+    const bhTex = new THREE.CanvasTexture(bhCanvas);
+
+    // Volumetric light gradient
     const beamCanvas = document.createElement('canvas');
     beamCanvas.width = 64;
     beamCanvas.height = 256;
@@ -296,7 +408,7 @@ export class MaterialLibrary {
     const bloodTex = new THREE.CanvasTexture(bloodCanvas);
     bloodTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Soft smoke sprite
+    // Smoke sprite
     const smokeCanvas = document.createElement('canvas');
     smokeCanvas.width = 256;
     smokeCanvas.height = 256;
@@ -310,7 +422,7 @@ export class MaterialLibrary {
     const smokeTex = new THREE.CanvasTexture(smokeCanvas);
     smokeTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Tactical Monitor Screen Canvas
+    // Tactical Monitor Screen
     const scrCanvas = document.createElement('canvas');
     scrCanvas.width = 256;
     scrCanvas.height = 128;
@@ -329,9 +441,7 @@ export class MaterialLibrary {
     scx.arc(62, 68, 22, 0, Math.PI * 2);
     scx.stroke();
     scx.fillStyle = '#22c55e';
-    for (let i = 0; i < 6; i++) {
-      scx.fillRect(134 + i * 18, 92 - Math.random() * 14, 10, 22);
-    }
+    for (let i = 0; i < 6; i++) scx.fillRect(134 + i * 18, 92 - Math.random() * 14, 10, 22);
     const scrTex = new THREE.CanvasTexture(scrCanvas);
     scrTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -342,18 +452,14 @@ export class MaterialLibrary {
         roughness: 0.82,
         metalness: 0.05
       }),
-      barricadeTape: new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        roughness: 0.45,
-        metalness: 0.1
-      }),
+      barricadeTape: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, metalness: 0.1 }),
       glass: new THREE.MeshPhysicalMaterial({
         color: 0xaad4eb,
         roughness: 0.06,
         metalness: 0.1,
         transmission: 0.45,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.36,
         reflectivity: 0.92
       }),
       studWood: this.getPBR('wood', 1, 2, { color: 0xb08b62, roughness: 0.88 }),
@@ -371,16 +477,8 @@ export class MaterialLibrary {
         roughness: 0.28,
         metalness: 0.88
       }),
-      gunPolymer: new THREE.MeshStandardMaterial({
-        color: 0x13161b,
-        roughness: 0.78,
-        metalness: 0.12
-      }),
-      gunBrass: new THREE.MeshStandardMaterial({
-        color: 0xd9a738,
-        roughness: 0.24,
-        metalness: 0.94
-      }),
+      gunPolymer: new THREE.MeshStandardMaterial({ color: 0x13161b, roughness: 0.78, metalness: 0.12 }),
+      gunBrass: new THREE.MeshStandardMaterial({ color: 0xd9a738, roughness: 0.24, metalness: 0.94 }),
       sofaFabric: this.getPBR('carpet', 2, 2, { color: 0x3b4454, roughness: 0.94 }),
       darkFurniture: this.getPBR('wood', 1, 1, { color: 0x3b2c22, roughness: 0.52 }),
       whiteCounter: this.getPBR('marble', 2, 1, { color: 0x7c8591, roughness: 0.42, metalness: 0.12 }),
@@ -399,7 +497,7 @@ export class MaterialLibrary {
       bombBioGlow: new THREE.MeshStandardMaterial({
         color: 0x4ade80,
         emissive: new THREE.Color(0x22c55e),
-        emissiveIntensity: 2.0,
+        emissiveIntensity: 1.9,
         roughness: 0.2
       }),
       bombCase: new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.48, metalness: 0.72 }),
@@ -421,20 +519,35 @@ export class MaterialLibrary {
       headlightGlow: new THREE.MeshStandardMaterial({
         color: 0xfff8e1,
         emissive: new THREE.Color(0xffefc2),
-        emissiveIntensity: 2.2
+        emissiveIntensity: 2.0
       }),
       redEmergency: new THREE.MeshStandardMaterial({
         color: 0xff3b3b,
         emissive: new THREE.Color(0xef4444),
-        emissiveIntensity: 2.1
+        emissiveIntensity: 2.0
+      }),
+      fireGlow: new THREE.MeshStandardMaterial({
+        color: 0xff8c2b,
+        emissive: new THREE.Color(0xff6b1a),
+        emissiveIntensity: 2.3,
+        roughness: 0.4
+      }),
+      bioTubeGlow: new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: new THREE.Color(0x06b6d4),
+        emissiveIntensity: 1.85,
+        transparent: true,
+        opacity: 0.78,
+        roughness: 0.15
       }),
       pineFoliage: new THREE.MeshStandardMaterial({ color: 0x15221c, roughness: 0.95 }),
+      snowPineFoliage: new THREE.MeshStandardMaterial({ color: 0x4b626c, roughness: 0.9 }),
       cityTower: new THREE.MeshStandardMaterial({ color: 0x0d1320, roughness: 0.85, metalness: 0.2 }),
       volumetricBeamBlue: new THREE.MeshBasicMaterial({
         map: beamTex,
         color: 0x90c8ff,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.15,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide
@@ -447,6 +560,14 @@ export class MaterialLibrary {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide
+      }),
+      bulletHole: new THREE.MeshBasicMaterial({
+        map: bhTex,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
       }),
       bloodDecal: new THREE.MeshBasicMaterial({
         map: bloodTex,
@@ -479,7 +600,7 @@ export class MaterialLibrary {
       lampEmissiveOn: new THREE.MeshStandardMaterial({
         color: 0xfff5dc,
         emissive: new THREE.Color(0xffe4b5),
-        emissiveIntensity: 1.55,
+        emissiveIntensity: 1.5,
         roughness: 0.4
       }),
       lampEmissiveOff: new THREE.MeshStandardMaterial({

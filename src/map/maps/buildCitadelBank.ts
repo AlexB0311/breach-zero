@@ -230,6 +230,11 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
   ctx.registerCtfFlag('alpha', 'DRAPEAU ALPHA (PARVIS SUD)', new THREE.Vector3(0, 0, 23.0));
   ctx.registerCtfFlag('bravo', 'DRAPEAU BRAVO (ALLÉE NORD)', new THREE.Vector3(0, 0, -23.0));
 
+  ctx.registerHardpointSpot('hp_1', 'GRAND ATRIUM', 'RDC', new THREE.Vector3(0.0, 0.04, 4.5), 4.4);
+  ctx.registerHardpointSpot('hp_2', 'SUITE PDG', '1ER ÉTAGE', new THREE.Vector3(6.5, 4.24, -5.5), 4.0);
+  ctx.registerHardpointSpot('hp_3', 'COFFRE-FORT OR', 'SOUS-SOL', new THREE.Vector3(-7.5, -3.76, -1.5), 4.2);
+  ctx.registerHardpointSpot('hp_4', 'SALLE CONFÉRENCE', '1ER ÉTAGE', new THREE.Vector3(-8.0, 4.24, -5.5), 4.0);
+
   // --- 8. RAPPEL ANCHORS ---
   const rappelAnchors: RappelAnchor[] = [
     {

@@ -95,9 +95,47 @@
       "nor": "assets/textures/rust_metal/nor.jpg",
       "rough": "assets/textures/rust_metal/rough.jpg",
       "arm": "assets/textures/rust_metal/arm.jpg"
+    },
+    "snow": {
+      "diff": "assets/textures/snow/diff.jpg",
+      "nor": "assets/textures/snow/nor.jpg",
+      "rough": "assets/textures/snow/rough.jpg",
+      "arm": "assets/textures/snow/arm.jpg"
+    },
+    "asphalt_snow": {
+      "diff": "assets/textures/asphalt_snow/diff.jpg",
+      "nor": "assets/textures/asphalt_snow/nor.jpg",
+      "rough": "assets/textures/asphalt_snow/rough.jpg",
+      "arm": "assets/textures/asphalt_snow/arm.jpg"
+    },
+    "lab_tile": {
+      "diff": "assets/textures/lab_tile/diff.jpg",
+      "nor": "assets/textures/lab_tile/nor.jpg",
+      "rough": "assets/textures/lab_tile/rough.jpg",
+      "arm": "assets/textures/lab_tile/arm.jpg"
+    },
+    "terrazzo": {
+      "diff": "assets/textures/terrazzo/diff.jpg",
+      "nor": "assets/textures/terrazzo/nor.jpg",
+      "rough": "assets/textures/terrazzo/rough.jpg",
+      "arm": "assets/textures/terrazzo/arm.jpg"
+    },
+    "painted_concrete": {
+      "diff": "assets/textures/painted_concrete/diff.jpg",
+      "nor": "assets/textures/painted_concrete/nor.jpg",
+      "rough": "assets/textures/painted_concrete/rough.jpg",
+      "arm": "assets/textures/painted_concrete/arm.jpg"
+    },
+    "bark": {
+      "diff": "assets/textures/bark/diff.jpg",
+      "nor": "assets/textures/bark/nor.jpg",
+      "rough": "assets/textures/bark/rough.jpg",
+      "arm": "assets/textures/bark/arm.jpg"
     }
   },
   "env": {
-    "dusk_sky": "assets/env/dusk_sky.hdr"
+    "dusk_sky": "assets/env/dusk_sky.hdr",
+    "winter_sky": "assets/env/winter_sky.hdr",
+    "overcast_sky": "assets/env/overcast_sky.hdr"
   }
 }

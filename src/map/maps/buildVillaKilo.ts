@@ -237,6 +237,11 @@ export function buildVillaKilo(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   ctx.registerCtfFlag('alpha', 'DRAPEAU ALPHA (COUR SUD)', new THREE.Vector3(0.0, 0.0, 21.5));
   ctx.registerCtfFlag('bravo', 'DRAPEAU BRAVO (COUR NORD)', new THREE.Vector3(3.5, 0.0, -21.5));
 
+  ctx.registerHardpointSpot('hp_1', 'SALON ATRIUM', 'RDC', new THREE.Vector3(-3.4, 0.04, 0.4), 4.0);
+  ctx.registerHardpointSpot('hp_2', 'BUREAU OPS', '1ER ÉTAGE', new THREE.Vector3(4.2, 3.84, -3.2), 3.8);
+  ctx.registerHardpointSpot('hp_3', 'GARAGE SOUS-SOL', 'SOUS-SOL', new THREE.Vector3(-4.2, -3.76, 1.8), 4.0);
+  ctx.registerHardpointSpot('hp_4', 'CUISINE NORD', 'RDC', new THREE.Vector3(4.8, 0.04, -4.8), 3.6);
+
   // --- 9. RAPPEL ANCHORS ---
   const rappelAnchors: RappelAnchor[] = [
     {

@@ -1,7 +1,24 @@
 import './styles/main.css';
 import * as THREE from 'three';
-import { GameConfig, GameMode, LobbyPlayer, MapId, PingMarker, Team, WeaponCategory } from './types';
-import { OPERATORS } from './config/operators';
+import {
+  CustomLoadout,
+  GameConfig,
+  GameMode,
+  LobbyPlayer,
+  MapId,
+  PingMarker,
+  PlayerProfile,
+  Team,
+  WeaponCategory,
+  WeaponSpec
+} from './types';
+import { GUN_GAME_LADDER, OPERATORS, getWeaponById } from './config/operators';
+import {
+  loadCustomLoadouts,
+  loadPlayerProfile,
+  saveCustomLoadouts,
+  savePlayerProfile
+} from './config/loadouts';
 import { MaterialLibrary } from './engine/MaterialLibrary';
 import { GameRenderer } from './engine/Renderer';
 import { PhysicsWorld } from './engine/PhysicsWorld';
@@ -10,7 +27,7 @@ import { VFXSystem } from './effects/VFXSystem';
 import { NavGraph } from './map/NavGraph';
 import { DestructionSystem } from './destruction/DestructionSystem';
 import { MapBuilder, BuiltMap, MAPS } from './map/MapBuilder';
-import { WeaponViewmodel } from './weapons/WeaponViewmodel';
+import { WeaponViewmodel, buildDetailedWeaponMesh } from './weapons/WeaponViewmodel';
 import { Ballistics } from './weapons/Ballistics';
 import { ThrowablesSystem } from './weapons/Throwables';
 import { PlayerController } from './entities/PlayerController';
@@ -20,16 +37,17 @@ import { TacticalAI } from './ai/TacticalAI';
 import { GameModeManager } from './gameplay/GameModeManager';
 import { NetworkManager } from './net/NetworkManager';
 import { HUD } from './ui/HUD';
-import { MenuUI } from './ui/MenuUI';
+import { HubTab, MenuUI } from './ui/MenuUI';
 
 type AppState = 'menu' | 'playing' | 'paused' | 'ended';
 
-const CONFIG_KEY = 'breach_zero_cfg_v2';
+const CONFIG_KEY = 'breach_zero_cfg_v3';
 
 const DEFAULT_CONFIG: GameConfig = {
   mode: 'domination',
-  mapId: 'villa_kilo',
+  mapId: 'alpine_chalet',
   operatorId: 'viper',
+  activeLoadoutId: 'class_1',
   playerName: 'ALPHA-1',
   playerTeam: 'alpha',
   difficulty: 1,
@@ -37,6 +55,7 @@ const DEFAULT_CONFIG: GameConfig = {
   scoreLimitTdm: 35,
   scoreLimitDom: 200,
   scoreLimitCtf: 3,
+  scoreLimitHardpoint: 150,
   roundsToWinBomb: 3,
   sensitivity: 1.0,
   adsSensitivity: 0.6,
@@ -46,15 +65,18 @@ const DEFAULT_CONFIG: GameConfig = {
   invertY: false,
   holdAds: true,
   showFps: true,
-  azerty: true
+  azerty: true,
+  crosshairColor: '#ffffff'
 };
 
-const ALPHA_CALLSIGNS = ['NOMAD', 'FROST', 'GHOST', 'WARDEN', 'ROOK'];
-const BRAVO_CALLSIGNS = ['KRAKEN', 'PHANTOM', 'REAPER', 'VIPER-X', 'JACKAL'];
+const ALPHA_CALLSIGNS = ['NOMAD', 'FROST', 'GHOST', 'WARDEN', 'ROOK', 'MAVERICK', 'ZERO'];
+const BRAVO_CALLSIGNS = ['KRAKEN', 'PHANTOM', 'REAPER', 'VIPER-X', 'JACKAL', 'KAID', 'MOZZIE'];
 
 class BreachZeroApp {
   public state: AppState = 'menu';
   public config: GameConfig;
+  public loadouts: CustomLoadout[];
+  public profile: PlayerProfile;
 
   private mats = new MaterialLibrary();
   private renderer!: GameRenderer;
@@ -87,9 +109,16 @@ class BreachZeroApp {
   private flybyAngle = 0.6;
   private lastQuality = 2;
 
-  // Bomb Defense reinforcements & Spectator state
+  // Live 3D Armory preview state
+  private armoryActive = false;
+  private armoryRotY = 0.6;
+  private armoryDragging = false;
+  private armoryLastX = 0;
+
+  // Match & Bomb state
   private reinforcementsLeft = 2;
   private spectatingBotIndex = 0;
+  private matchXpAccum = 0;
 
   // Online sync accumulators
   private netSendAccum = 0;
@@ -98,6 +127,8 @@ class BreachZeroApp {
 
   constructor() {
     this.config = this.loadConfig();
+    this.loadouts = loadCustomLoadouts();
+    this.profile = loadPlayerProfile();
     this.lastQuality = this.config.quality;
   }
 
@@ -133,6 +164,22 @@ class BreachZeroApp {
     }
   }
 
+  private getActiveLoadout(): CustomLoadout {
+    return this.loadouts.find((l) => l.id === this.config.activeLoadoutId) || this.loadouts[0];
+  }
+
+  private updateArmoryWeaponPreview(spec: WeaponSpec): void {
+    if (!this.renderer?.armoryWeaponAnchor) return;
+    while (this.renderer.armoryWeaponAnchor.children.length > 0) {
+      this.renderer.armoryWeaponAnchor.remove(this.renderer.armoryWeaponAnchor.children[0]);
+    }
+    const { root } = buildDetailedWeaponMesh(spec, this.mats, false);
+    root.scale.setScalar(1.38);
+    root.rotation.y = Math.PI * 0.5;
+    root.position.set(0.14, 0.14, 0);
+    this.renderer.armoryWeaponAnchor.add(root);
+  }
+
   public async boot(): Promise<void> {
     this.net = new NetworkManager({
       onStatus: (status, connected) => {
@@ -155,7 +202,6 @@ class BreachZeroApp {
         this.onlineFillBots = fillBots;
         const me = players.find((p) => p.peerId === this.net.myPeerId);
         if (me) this.config.playerTeam = me.team;
-        this.menu.hideOnlineModal();
         this.startNewMatch(true, false, players);
       },
       onRemoteState: (msg) => {
@@ -172,7 +218,9 @@ class BreachZeroApp {
       onRemoteShot: (msg) => {
         const from = new THREE.Vector3(...msg.from);
         const to = new THREE.Vector3(...msg.to);
-        this.vfx.spawnTracer(from, to, 0xffd166);
+        if (!msg.suppressed && Math.random() < 0.35) {
+          this.vfx.spawnTracer(from, to, 0xffd166, true);
+        }
         this.audio.playGunshot(msg.category as WeaponCategory, msg.suppressed, from, false);
         const remote = this.bots.find((b) => b.id === msg.peerId);
         remote?.triggerMuzzleFlash();
@@ -201,10 +249,11 @@ class BreachZeroApp {
       },
       onChat: (from, team, text) => {
         this.hud.addChatMessage(from, team, text);
+        this.menu?.appendLobbyChat(from, team, text);
       }
     });
 
-    this.menu = new MenuUI(this.config, {
+    this.menu = new MenuUI(this.config, this.loadouts, this.profile, {
       onDeploy: () => {
         if (this.net.role === 'host') {
           this.net.broadcastStartMatch();
@@ -218,40 +267,80 @@ class BreachZeroApp {
       onQuitToMenu: () => this.returnToMenu(),
       onConfigChanged: () => this.saveConfig(),
       onMapChanged: (mapId) => this.previewMapInMenu(mapId),
+      onLoadoutsChanged: () => saveCustomLoadouts(this.loadouts),
+      onTabChanged: (tab) => {
+        this.armoryActive = tab === 'armory';
+        if (this.renderer) {
+          this.renderer.setArmoryStudioMode(this.armoryActive, this.config.mapId);
+        }
+      },
+      onArmoryPreviewWeapon: (spec) => this.updateArmoryWeaponPreview(spec),
       onHostOnline: (name, fillBots) => {
         this.onlineFillBots = fillBots;
-        this.net.hostRoom(name, this.config.operatorId, this.config.playerTeam, this.config.mapId, this.config.mode, fillBots);
+        this.net.hostRoom(
+          name,
+          this.getActiveLoadout().operatorId,
+          this.config.playerTeam,
+          this.config.mapId,
+          this.config.mode,
+          fillBots
+        );
       },
       onJoinOnline: (code, name) => {
-        this.net.joinRoom(code, name, this.config.operatorId, this.config.playerTeam);
+        this.net.joinRoom(code, name, this.getActiveLoadout().operatorId, this.config.playerTeam);
       },
       onLeaveOnline: () => {
         this.net.disconnect();
         this.menu.updateLobbyPlayers([]);
       },
+      onSwitchOnlineTeam: (team) => {
+        this.net.requestSwitchTeam(team);
+      },
+      onSendLobbyChat: (text) => {
+        if (this.net.isOnline()) {
+          this.net.sendChat(this.config.playerName || 'ALPHA-1', this.config.playerTeam, text);
+        } else {
+          this.menu.appendLobbyChat(this.config.playerName || 'ALPHA-1', this.config.playerTeam, text);
+        }
+      },
       onStartOnlineMatch: () => {
         this.net.broadcastStartMatch();
         this.startNewMatch(true, false, this.net.players);
+      },
+      onResetProfile: () => {
+        this.profile = {
+          xp: 0,
+          kills: 0,
+          deaths: 0,
+          headshots: 0,
+          wallbangs: 0,
+          wins: 0,
+          matches: 0,
+          captures: 0,
+          cellsDestroyed: 0
+        };
+        savePlayerProfile(this.profile);
+        this.menu.refreshProfile(this.profile);
       }
     });
 
-    this.menu.setLoadingProgress(12, 'INITIALISATION WEBGL2 & POST-PROCESSING V2.0...');
+    this.menu.setLoadingProgress(10, 'INITIALISATION WEBGL2 & SHADERS V3.0 APEX...');
     const viewport = document.getElementById('viewport')!;
     this.renderer = new GameRenderer(viewport, this.config.fov, this.config.quality);
     this.audio.setVolume(this.config.volume);
 
-    this.menu.setLoadingProgress(26, 'CHARGEMENT PHYSIQUE RAPIER3D WASM...');
+    this.menu.setLoadingProgress(22, 'CHARGEMENT PHYSIQUE RAPIER3D WASM...');
     await this.physics.init();
 
-    this.menu.setLoadingProgress(40, 'CHARGEMENT 16 PACKS PBR PHOTO CC0 (POLY HAVEN)...');
+    this.menu.setLoadingProgress(35, 'CHARGEMENT 22 PACKS PBR PHOTO CC0 (POLY HAVEN)...');
     await this.mats.init(this.renderer.renderer.capabilities.getMaxAnisotropy(), (p) => {
-      this.menu.setLoadingProgress(40 + p * 42, 'CHARGEMENT TEXTURES PBR PHOTO CC0...');
+      this.menu.setLoadingProgress(35 + p * 45, 'CHARGEMENT TEXTURES PBR PHOTO CC0 (88 CARTES)...');
     });
 
-    this.menu.setLoadingProgress(85, 'CHARGEMENT ENVIRONNEMENT HDRI...');
-    await this.renderer.loadEnvironmentHDRI();
+    this.menu.setLoadingProgress(83, 'CHARGEMENT 3 ENVIRONNEMENTS HDRI (CRÉPUSCULE, ALPES, BRUME)...');
+    await this.renderer.loadEnvironmentHDRIs();
 
-    this.menu.setLoadingProgress(93, 'CONSTRUCTION DES CARTES MULTI-ÉTAGES...');
+    this.menu.setLoadingProgress(92, 'CONSTRUCTION DES 5 CARTES MULTI-ÉTAGES...');
     this.vfx = new VFXSystem(this.renderer.scene, this.mats, this.physics);
     this.destruction = new DestructionSystem(
       this.renderer.scene,
@@ -263,6 +352,11 @@ class BreachZeroApp {
     );
     this.destruction.onNetEvent = (evt) => {
       if (this.net.isOnline()) this.net.send({ type: 'destruction', evt });
+    };
+    this.destruction.onCellsBroken = (cnt) => {
+      if (this.state === 'playing') {
+        this.profile.cellsDestroyed += cnt;
+      }
     };
 
     this.mapBuilder = new MapBuilder(
@@ -311,24 +405,39 @@ class BreachZeroApp {
 
     this.gameMode = new GameModeManager(this.audio, {
       onBanner: (t, s) => this.hud.showBanner(t, s),
-      onMatchEnd: (winner, scoreA, scoreB) => this.handleMatchEnd(winner, scoreA, scoreB),
+      onMatchEnd: (winner, scoreA, scoreB, customLabel) =>
+        this.handleMatchEnd(winner, scoreA, scoreB, customLabel),
       onBombPrepEnd: () => {
         if (this.drone.active) this.toggleDrone();
       },
       onBombNextRound: () => {
         this.startNewMatch(this.pointerLocked, true, this.net.isOnline() ? this.net.players : undefined);
+      },
+      onGunGamePlayerUpgrade: (weaponId) => {
+        this.player.equipDirectWeapon(getWeaponById(weaponId));
       }
     });
 
     this.previewMapInMenu(this.config.mapId);
+    this.menu.emitArmoryWeaponPreview();
     this.bindInputEvents();
 
     // Automated verification / debug hook
     (window as unknown as Record<string, unknown>).__BREACH_ZERO__ = {
       app: this,
+      openTab: (tab: HubTab) => this.menu.openTab(tab),
       previewMap: (mapId: MapId) => {
         this.config.mapId = mapId;
         this.previewMapInMenu(mapId);
+      },
+      selectLoadout: (idx: number) => {
+        const ld = this.loadouts[idx];
+        if (ld) {
+          this.config.activeLoadoutId = ld.id;
+          this.config.operatorId = ld.operatorId;
+          this.menu.renderArmoryUI();
+          this.menu.renderPlayLoadouts();
+        }
       },
       startMatch: (mode?: GameMode, mapId?: MapId, team?: Team) => {
         if (mode) this.config.mode = mode;
@@ -336,29 +445,31 @@ class BreachZeroApp {
         if (team) this.config.playerTeam = team;
         this.startNewMatch(false);
       },
+      fireOnce: () => this.handlePlayerShoot(),
       getState: () => ({
         state: this.state,
+        activeTab: this.menu.activeTab,
         mapId: this.config.mapId,
         mode: this.config.mode,
         bombPhase: this.gameMode.bombPhase,
+        hardpoint: this.gameMode.activeHardpoint?.name ?? null,
+        gunGameTier: this.gameMode.playerGunGameTier,
+        weaponName: this.player.getCurrentWeapon().name,
         fps: Math.round(this.fpsSmooth),
         gpu: this.renderer.gpuName,
         playerHp: this.player.hp,
+        operatorsCount: OPERATORS.length,
+        mapsCount: MAPS.length,
         softWallCellsIntact: this.destruction.softWalls.reduce(
           (acc, w) => acc + w.cells.filter((c) => !c.broken).length,
           0
         ),
-        barricadesIntact: this.destruction.barricades.filter((b) => !b.broken).length,
-        hatchesIntact: this.destruction.hatches.filter((h) => !h.broken).length,
-        lightsIntact: this.destruction.lights.filter((l) => !l.broken).length,
-        bombSitesCount: this.builtMap.bombSites.length,
-        ctfFlagsCount: this.builtMap.ctfFlags.length,
         botsCount: this.bots.length,
         scores: { ...this.gameMode.scores }
       })
     };
 
-    this.menu.setLoadingProgress(100, 'PRÊT AU DÉPLOIEMENT');
+    this.menu.setLoadingProgress(100, 'OPÉRATION APEX — PRÊT AU DÉPLOIEMENT');
     this.menu.hideLoading(this.renderer.gpuName);
     this.menu.showMainMenu(true);
 
@@ -389,20 +500,29 @@ class BreachZeroApp {
     this.drone.reset();
     this.pings = [];
     this.reinforcementsLeft = 2;
+    this.armoryActive = false;
+    this.renderer.setArmoryStudioMode(false, this.config.mapId);
+    if (!preserveBombScores) this.matchXpAccum = 0;
 
     this.physics.resetWorld();
     this.renderer.applyMapAtmosphere(this.config.mapId);
     this.builtMap = this.mapBuilder.buildMap(this.config.mapId);
 
-    // Pick player spawn (Defenders in Bomb mode spawn INSIDE the building!)
+    const activeLoadout = this.getActiveLoadout();
+    this.config.operatorId = activeLoadout.operatorId;
+
     const isBombDefense = this.config.mode === 'bomb' && this.config.playerTeam === 'bravo';
     const pSpawn = isBombDefense
       ? this.builtMap.bombDefenseSpawns[0].clone()
       : this.builtMap.spawns[this.config.playerTeam][0].clone();
     const initYaw = this.config.playerTeam === 'bravo' && !isBombDefense ? Math.PI : 0;
-    this.player.spawnAt(pSpawn, initYaw);
+    this.player.spawnAt(pSpawn, initYaw, activeLoadout);
 
-    // Spawn Remote Human Players if Online P2P active
+    // In Gun Game, equip first weapon of the 12-weapon ladder!
+    if (this.config.mode === 'gungame') {
+      this.player.equipDirectWeapon(getWeaponById(GUN_GAME_LADDER[0]));
+    }
+
     let alphaHumans = this.config.playerTeam === 'alpha' ? 1 : 0;
     let bravoHumans = this.config.playerTeam === 'bravo' ? 1 : 0;
 
@@ -431,7 +551,6 @@ class BreachZeroApp {
       }
     }
 
-    // Fill remaining slots with Tactical AI Bots (unless Online Host disabled bots)
     const shouldFillBots = !this.net.isOnline() || this.onlineFillBots;
     if (shouldFillBots && (!this.net.isOnline() || this.net.role === 'host')) {
       const alphaBots = Math.max(0, this.config.botsPerTeam - alphaHumans);
@@ -452,7 +571,7 @@ class BreachZeroApp {
       }
 
       for (let i = 0; i < bravoBots; i++) {
-        const op = OPERATORS[(i + 2) % OPERATORS.length];
+        const op = OPERATORS[(i + 4) % OPERATORS.length];
         const bot = new BotEntity(
           `bravo_${i}`,
           BRAVO_CALLSIGNS[i % BRAVO_CALLSIGNS.length],
@@ -474,12 +593,13 @@ class BreachZeroApp {
       this.config,
       this.bots,
       this.builtMap.domZones,
+      this.builtMap.hardpointSpots,
       this.builtMap.bombSites,
       this.builtMap.ctfFlags,
+      this.renderer.scene,
       preserveBombScores
     );
 
-    // Bomb Attack Prep Phase: auto-deploy Tactical Recon Drone!
     if (this.config.mode === 'bomb' && this.config.playerTeam === 'alpha') {
       this.viewmodel.setVisible(false);
       this.drone.deploy(pSpawn, 0);
@@ -510,35 +630,58 @@ class BreachZeroApp {
     this.menu.showPause(false);
     this.menu.hideMatchEnd();
     this.menu.showLockPrompt(false);
+    this.armoryActive = this.menu.activeTab === 'armory';
+    this.renderer.setArmoryStudioMode(this.armoryActive, this.config.mapId);
+    savePlayerProfile(this.profile);
+    this.menu.refreshProfile(this.profile);
     this.menu.showMainMenu(true);
   }
 
-  private handleMatchEnd(winner: Team | 'draw', scoreA: number, scoreB: number): void {
+  private handleMatchEnd(
+    winner: Team | 'draw',
+    scoreA: number,
+    scoreB: number,
+    customLabel?: string
+  ): void {
     this.state = 'ended';
     this.exitLock();
     this.menu.showLockPrompt(false);
     const pStats = this.gameMode.stats.get('player');
+    const won = winner === this.config.playerTeam;
+
+    this.profile.matches++;
+    if (won) this.profile.wins++;
+    this.profile.captures += pStats?.captures ?? 0;
+    const bonusXp = won ? 350 : 150;
+    this.matchXpAccum += bonusXp;
+    this.profile.xp += bonusXp;
+    savePlayerProfile(this.profile);
+    this.menu.refreshProfile(this.profile);
+
     this.menu.showMatchEnd(
-      winner === this.config.playerTeam,
+      won,
       winner === 'draw',
       this.config.mode,
       scoreA,
       scoreB,
       pStats?.kills ?? 0,
       pStats?.deaths ?? 0,
-      pStats?.captures ?? 0
+      pStats?.captures ?? 0,
+      this.matchXpAccum,
+      customLabel
     );
   }
 
   private getSafeSpawnForTeam(team: Team): THREE.Vector3 {
+    const isFfa = this.config.mode === 'gungame';
     const enemies: THREE.Vector3[] = [];
-    if (team !== this.config.playerTeam && this.player.alive) {
+    if ((isFfa || team !== this.config.playerTeam) && this.player.alive) {
       enemies.push(this.physics.getPlayerFeetPosition());
     }
     for (const b of this.bots) {
-      if (b.alive && b.team !== team) enemies.push(b.position);
+      if (b.alive && (isFfa || b.team !== team)) enemies.push(b.position);
     }
-    return this.gameMode.pickSafeSpawn(team, this.builtMap.spawns, enemies);
+    return this.gameMode.pickSafeSpawn(team, this.builtMap.spawns, enemies, isFfa);
   }
 
   private requestLock(): void {
@@ -563,6 +706,23 @@ class BreachZeroApp {
       this.audio.unlock();
       if (this.state === 'playing' && (this.player.alive || this.config.mode === 'bomb')) {
         this.requestLock();
+      }
+    });
+
+    // Mouse-drag rotation for the 3D Armory Gunsmith studio!
+    window.addEventListener('mousedown', (e) => {
+      if (this.state === 'menu' && this.armoryActive && e.clientX > 470 && e.clientY > 58) {
+        this.armoryDragging = true;
+        this.armoryLastX = e.clientX;
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      this.armoryDragging = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (this.armoryDragging && this.state === 'menu' && this.armoryActive) {
+        this.armoryRotY += (e.clientX - this.armoryLastX) * 0.012;
+        this.armoryLastX = e.clientX;
       }
     });
 
@@ -624,7 +784,7 @@ class BreachZeroApp {
     });
 
     window.addEventListener('wheel', () => {
-      if (this.state !== 'playing' || !this.pointerLocked || this.drone.active) return;
+      if (this.state !== 'playing' || !this.pointerLocked || this.drone.active || this.config.mode === 'gungame') return;
       this.player.switchWeapon(this.player.activeSlot === 'primary' ? 'secondary' : 'primary');
     });
 
@@ -659,6 +819,25 @@ class BreachZeroApp {
         return;
       }
 
+      // Quick Tactical Radio Callouts (F1-F4)
+      const radioMap: Record<string, string> = {
+        F1: 'BRÈCHE EN COURS ! COUVREZ-MOI !',
+        F2: 'BESOIN DE RENFORT SUR MA POSITION !',
+        F3: 'CONVERGEZ SUR L’OBJECTIF !',
+        F4: 'BIEN JOUÉ ESCOUADE !'
+      };
+      if (radioMap[e.code]) {
+        e.preventDefault();
+        const msg = radioMap[e.code];
+        if (this.net.isOnline()) {
+          this.net.sendChat(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
+        } else {
+          this.hud.addChatMessage(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
+        }
+        this.audio.playSonarPing();
+        return;
+      }
+
       if (e.code === 'F5' && this.config.mode === 'bomb' && this.gameMode.bombPhase === 'prep') {
         e.preventDefault();
         this.gameMode.skipBombPrep();
@@ -688,8 +867,10 @@ class BreachZeroApp {
         this.physics.setPlayerCrouch(this.player.crouched);
       }
       if (e.code === 'KeyR') this.player.startReload();
-      if (e.code === 'Digit1') this.player.switchWeapon('primary');
-      if (e.code === 'Digit2') this.player.switchWeapon('secondary');
+      if (this.config.mode !== 'gungame') {
+        if (e.code === 'Digit1') this.player.switchWeapon('primary');
+        if (e.code === 'Digit2') this.player.switchWeapon('secondary');
+      }
       if (e.code === 'KeyV') this.performPlayerMelee(false);
       if (e.code === 'KeyG') this.useOperatorGadget();
       if (e.code === 'Digit4') this.throwPlayerGrenade();
@@ -700,7 +881,6 @@ class BreachZeroApp {
       }
       if (e.code === 'KeyT') this.placeTacticalPing();
 
-      // [F] Interact: Bomb Defense Wall Reinforce OR Exterior Rappel!
       if (e.code === 'KeyF') {
         if (this.config.mode === 'bomb' && this.config.playerTeam === 'bravo' && this.reinforcementsLeft > 0) {
           const wall = this.destruction.findNearestReinforceableWall(this.physics.getPlayerFeetPosition());
@@ -739,6 +919,7 @@ class BreachZeroApp {
     this.audio.playMeleeSwing();
     const origin = this.renderer.camera.position.clone();
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.renderer.camera.quaternion).normalize();
+    const isFfa = this.config.mode === 'gungame';
 
     if (isSledgehammer) {
       const hitPt = origin.clone().addScaledVector(dir, 2.3);
@@ -751,14 +932,14 @@ class BreachZeroApp {
     }
 
     const ray = new THREE.Raycaster(origin, dir, 0.1, isSledgehammer ? 3.2 : 2.7);
-    const botRoots = this.bots.filter((b) => b.alive && b.team !== this.config.playerTeam).map((b) => b.root);
+    const botRoots = this.bots.filter((b) => b.alive && (isFfa || b.team !== this.config.playerTeam)).map((b) => b.root);
     const hits = ray.intersectObjects([...botRoots, ...this.destruction.raycastTargets], true);
 
     for (const h of hits) {
       const obj = h.object;
       if (obj.userData?.botId) {
         const bot = this.bots.find((b) => b.id === obj.userData.botId);
-        if (bot && bot.alive && bot.team !== this.config.playerTeam) {
+        if (bot && bot.alive && (isFfa || bot.team !== this.config.playerTeam)) {
           const killed = this.damageEnemyEntity(
             bot,
             160,
@@ -787,27 +968,62 @@ class BreachZeroApp {
 
   private useOperatorGadget(): void {
     if (!this.player.alive || this.player.gadgetCount <= 0) return;
-    const g = this.player.operator.gadget;
+    const gType = this.player.activeGadgetType;
     const origin = this.renderer.camera.position.clone();
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.renderer.camera.quaternion).normalize();
+    const feet = this.physics.getPlayerFeetPosition();
+    const isFfa = this.config.mode === 'gungame';
 
-    if (g.type === 'breach_launcher') {
+    if (gType === 'breach_launcher') {
       this.player.gadgetCount--;
       this.audio.playGunshot('shotgun', false);
       this.throwables.fireBreachRound(origin, dir, this.config.playerTeam, this.config.playerName, true);
       this.ai.notifySound(origin, 26, this.bots, this.config.playerTeam);
-    } else if (g.type === 'hammer') {
+    } else if (gType === 'hammer') {
       this.player.gadgetCount--;
       this.performPlayerMelee(true);
-    } else if (g.type === 'impact_grenade') {
+    } else if (gType === 'impact_grenade') {
       this.player.gadgetCount--;
       this.audio.playMeleeSwing();
       this.throwables.throwGrenade('impact', origin, dir, this.config.playerTeam, this.config.playerName, true);
-    } else if (g.type === 'stim') {
+    } else if (gType === 'stim') {
       this.player.gadgetCount--;
       this.player.applyOverheal(45);
       this.hud.showBanner('STIM INJECTÉ', '+45 PV SURCHARGE');
-    } else if (g.type === 'drone') {
+    } else if (gType === 'thermite') {
+      const ok = this.throwables.deployThermiteCharge(origin, dir, this.config.playerTeam, this.config.playerName, true);
+      if (ok) {
+        this.player.gadgetCount--;
+        this.hud.showBanner('CHARGE THERMITE POSÉE', 'FUSION DE L’ACIER RENFORCÉ EN COURS !');
+      } else {
+        this.hud.showBanner('APPROCHEZ-VOUS D’UN MUR', 'PORTÉE THERMITE : 4.5 MÈTRES');
+      }
+    } else if (gType === 'heartbeat') {
+      this.player.gadgetCount--;
+      this.audio.playSonarPing();
+      const now = performance.now() / 1000;
+      let count = 0;
+      for (const b of this.bots) {
+        if (!b.alive) continue;
+        if (!isFfa && b.team === this.config.playerTeam) continue;
+        if (b.position.distanceTo(feet) <= 24) {
+          b.taggedUntil = now + 7.5;
+          count++;
+        }
+      }
+      this.hud.showBanner(
+        count > 0 ? `CAPTEUR CARDIAQUE : ${count} CONTACT${count > 1 ? 'S' : ''}` : 'CAPTEUR : AUCUN SIGNAL < 24M',
+        'SIGNATURES THERMIQUES MARQUÉES (7.5s)'
+      );
+    } else if (gType === 'prox_mine') {
+      this.player.gadgetCount--;
+      this.throwables.deployProximityMine(feet, this.config.playerTeam, this.config.playerName, true);
+      this.hud.showBanner('MINE DE PROXIMITÉ ARMÉE', 'DÉTONATION AUTO AU PASSAGE ENNEMI');
+    } else if (gType === 'adrenaline') {
+      this.player.gadgetCount--;
+      this.player.activateAdrenaline();
+      this.hud.showBanner('SURCHARGE ADRÉNALINE', '+28% VITESSE · -35% RECUL · +20 PV (8.5s)');
+    } else if (gType === 'drone') {
       this.toggleDrone();
     }
   }
@@ -819,7 +1035,7 @@ class BreachZeroApp {
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.renderer.camera.quaternion).normalize();
     this.audio.playMeleeSwing();
     this.throwables.throwGrenade(
-      this.player.operator.throwable.type,
+      this.player.activeThrowableType,
       origin,
       dir,
       this.config.playerTeam,
@@ -855,6 +1071,7 @@ class BreachZeroApp {
     const origin = this.renderer.camera.position.clone();
     const muzzle = this.viewmodel.getMuzzleWorldPosition();
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.renderer.camera.quaternion).normalize();
+    const isFfa = this.config.mode === 'gungame';
 
     const outcome = this.ballistics.firePlayerWeapon(
       origin,
@@ -867,7 +1084,8 @@ class BreachZeroApp {
       this.bots,
       this.builtMap.staticMeshes,
       (bot, dmg, pt, shotDir, hs, wb) =>
-        this.damageEnemyEntity(bot, dmg, pt, shotDir, hs, wb, weapon.name)
+        this.damageEnemyEntity(bot, dmg, pt, shotDir, hs, wb, weapon.name),
+      isFfa
     );
 
     if (this.net.isOnline() && outcome.endPoint) {
@@ -949,6 +1167,14 @@ class BreachZeroApp {
     if (victim.hp <= 0) {
       victim.kill(this.config.mode !== 'bomb');
       this.vfx.spawnBloodPool(victim.position);
+      if (killerId === 'player') {
+        this.profile.kills++;
+        if (headshot) this.profile.headshots++;
+        if (wallbang) this.profile.wallbangs++;
+        const gain = 100 + (headshot ? 30 : 0) + (wallbang ? 35 : 0);
+        this.profile.xp += gain;
+        this.matchXpAccum += gain;
+      }
       this.gameMode.recordKill(
         killerId,
         killerName,
@@ -960,7 +1186,8 @@ class BreachZeroApp {
         headshot,
         wallbang,
         this.config,
-        this.builtMap.ctfFlags
+        this.builtMap.ctfFlags,
+        this.bots
       );
       return true;
     }
@@ -983,6 +1210,7 @@ class BreachZeroApp {
 
     if (died) {
       this.drone.exit();
+      this.profile.deaths++;
       this.gameMode.recordKill(
         attackerId,
         attackerName,
@@ -994,10 +1222,10 @@ class BreachZeroApp {
         headshot,
         false,
         this.config,
-        this.builtMap.ctfFlags
+        this.builtMap.ctfFlags,
+        this.bots
       );
 
-      // In Bomb mode (1 life/round), switch cleanly to Spectator Cam instead of respawn timer!
       if (this.config.mode !== 'bomb') {
         this.exitLock();
         this.hud.showRespawnOverlay(
@@ -1007,6 +1235,8 @@ class BreachZeroApp {
           this.config.operatorId,
           (opId) => {
             this.config.operatorId = opId;
+            this.getActiveLoadout().operatorId = opId;
+            saveCustomLoadouts(this.loadouts);
             this.saveConfig();
           }
         );
@@ -1026,8 +1256,9 @@ class BreachZeroApp {
     isPlayer: boolean
   ): void {
     this.ai.notifySound(center, 40, this.bots);
+    const isFfa = this.config.mode === 'gungame';
     for (const b of this.bots) {
-      if (!b.alive || b.team === ownerTeam) continue;
+      if (!b.alive || (!isFfa && b.team === ownerTeam)) continue;
       const dist = b.getEyePosition().distanceTo(center);
       if (dist <= radius) {
         const dmg = Math.round(maxDmg * (1 - (dist / radius) * 0.72));
@@ -1077,42 +1308,74 @@ class BreachZeroApp {
     }
   }
 
-  private animateRain(dt: number): void {
-    if (!this.builtMap?.rainLines) return;
-    const attr = this.builtMap.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const fall = dt * 21.0;
-    for (let i = 0; i < attr.count; i += 2) {
-      let y0 = attr.getY(i) - fall;
-      let y1 = attr.getY(i + 1) - fall;
-      if (y0 < 0) {
-        y0 += 20;
-        y1 += 20;
+  private animateWeather(dt: number, nowSec: number): void {
+    if (this.builtMap?.rainLines) {
+      const attr = this.builtMap.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const fall = dt * 21.0;
+      for (let i = 0; i < attr.count; i += 2) {
+        let y0 = attr.getY(i) - fall;
+        let y1 = attr.getY(i + 1) - fall;
+        if (y0 < 0) {
+          y0 += 20;
+          y1 += 20;
+        }
+        attr.setY(i, y0);
+        attr.setY(i + 1, y1);
       }
-      attr.setY(i, y0);
-      attr.setY(i + 1, y1);
+      attr.needsUpdate = true;
     }
-    attr.needsUpdate = true;
+
+    if (this.builtMap?.snowPoints) {
+      const attr = this.builtMap.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const fall = dt * 2.2;
+      const drift = Math.sin(nowSec * 0.65) * dt * 0.6;
+      for (let i = 0; i < attr.count; i++) {
+        let y = attr.getY(i) - fall;
+        if (y < 0) y += 22;
+        attr.setY(i, y);
+        attr.setX(i, attr.getX(i) + drift);
+      }
+      attr.needsUpdate = true;
+    }
   }
 
   private loop = (nowMs: number): void => {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTime) / 1000));
     this.lastTime = nowMs;
+    const nowSec = nowMs * 0.001;
     this.fpsSmooth = THREE.MathUtils.lerp(this.fpsSmooth, 1 / dt, 0.08);
 
-    this.animateRain(dt);
+    this.animateWeather(dt, nowSec);
 
     if (this.state === 'menu') {
-      this.flybyAngle += dt * 0.13;
-      const r = this.builtMap?.flybyRadius ?? 28;
-      const h = this.builtMap?.flybyHeight ?? 10;
-      this.renderer.camera.position.set(
-        Math.cos(this.flybyAngle) * r,
-        h + Math.sin(this.flybyAngle * 1.7) * 2.2,
-        Math.sin(this.flybyAngle) * r
-      );
-      this.renderer.camera.lookAt(0, 2.6, 0);
-      this.renderer.setPostEffects({ time: nowMs * 0.001, chromatic: 0, thermal: 0, drone: 0 });
+      if (this.armoryActive) {
+        if (!this.armoryDragging) this.armoryRotY += dt * 0.45;
+        this.renderer.armoryWeaponAnchor.rotation.y = this.armoryRotY;
+        this.renderer.armoryWeaponAnchor.position.y = 0.025 * Math.sin(nowSec * 2.0);
+        // Frame rotating weapon cleanly in center-right open studio space (local Y=0 in armoryScene!)
+        this.renderer.camera.position.set(-0.32, 0.34, 1.18);
+        this.renderer.camera.lookAt(-0.18, 0.08, 0);
+        if (Math.abs(this.renderer.camera.fov - 42) > 0.2) {
+          this.renderer.camera.fov = 42;
+          this.renderer.camera.updateProjectionMatrix();
+        }
+      } else {
+        if (Math.abs(this.renderer.camera.fov - this.config.fov) > 0.2) {
+          this.renderer.camera.fov = this.config.fov;
+          this.renderer.camera.updateProjectionMatrix();
+        }
+        this.flybyAngle += dt * 0.13;
+        const r = this.builtMap?.flybyRadius ?? 28;
+        const h = this.builtMap?.flybyHeight ?? 10;
+        this.renderer.camera.position.set(
+          Math.cos(this.flybyAngle) * r,
+          h + Math.sin(this.flybyAngle * 1.7) * 2.2,
+          Math.sin(this.flybyAngle) * r
+        );
+        this.renderer.camera.lookAt(0, 2.6, 0);
+      }
+      this.renderer.setPostEffects({ time: nowSec, chromatic: 0, thermal: 0, drone: 0, adrenaline: 0 });
       this.renderer.render();
       return;
     }
@@ -1124,7 +1387,6 @@ class BreachZeroApp {
 
       if (!this.player.alive) {
         if (this.config.mode === 'bomb') {
-          // Live Spectator Camera on living teammates!
           const allies = this.bots.filter((b) => b.alive && b.team === this.config.playerTeam);
           if (allies.length > 0) {
             const target = allies[this.spectatingBotIndex % allies.length];
@@ -1137,7 +1399,11 @@ class BreachZeroApp {
           this.player.respawnTimer -= dt;
           if (this.player.respawnTimer <= 0) {
             const sp = this.getSafeSpawnForTeam(this.config.playerTeam);
-            this.player.spawnAt(sp, this.config.playerTeam === 'bravo' ? Math.PI : 0);
+            this.player.spawnAt(sp, this.config.playerTeam === 'bravo' ? Math.PI : 0, this.getActiveLoadout());
+            if (this.config.mode === 'gungame') {
+              const tierId = GUN_GAME_LADDER[Math.min(this.gameMode.playerGunGameTier, GUN_GAME_LADDER.length - 1)];
+              this.player.equipDirectWeapon(getWeaponById(tierId));
+            }
             this.gameMode.markAlive('player', true, this.config.operatorId);
             this.hud.hideRespawnOverlay();
             this.requestLock();
@@ -1166,6 +1432,7 @@ class BreachZeroApp {
         this.gameMode.plantedSite,
         this.config.difficulty,
         this.builtMap.domZones,
+        this.gameMode.activeHardpoint,
         this.builtMap.bombSites,
         this.builtMap.ctfFlags,
         this.pings,
@@ -1177,7 +1444,14 @@ class BreachZeroApp {
 
       for (const b of this.bots) this.gameMode.markAlive(b.id, b.alive);
 
-      this.throwables.update(dt);
+      this.throwables.update(
+        dt,
+        this.bots,
+        playerFeet,
+        this.player.alive,
+        this.config.playerTeam,
+        this.config.mode === 'gungame'
+      );
       this.vfx.update(dt);
 
       const holdingF = this.player.keys.has('KeyF');
@@ -1185,6 +1459,7 @@ class BreachZeroApp {
         dt,
         this.config,
         this.builtMap.domZones,
+        this.builtMap.hardpointSpots,
         this.builtMap.bombSites,
         this.builtMap.ctfFlags,
         playerFeet,
@@ -1193,7 +1468,6 @@ class BreachZeroApp {
         this.bots
       );
 
-      // Online P2P state broadcast (25 Hz)
       if (this.net.isOnline()) {
         this.netSendAccum += dt;
         if (this.netSendAccum >= 0.04) {
@@ -1222,7 +1496,6 @@ class BreachZeroApp {
         }
       }
 
-      const nowSec = nowMs / 1000;
       this.pings = this.pings.filter((p) => p.expiresAt > nowSec);
       this.audio.updateListener(this.renderer.camera);
 
@@ -1236,7 +1509,8 @@ class BreachZeroApp {
         time: nowSec,
         chromatic: this.player.hitChromatic,
         thermal: isThermal ? 0.92 : 0,
-        drone: this.drone.active ? 0.9 : 0
+        drone: this.drone.active ? 0.9 : 0,
+        adrenaline: this.player.adrenalineTimer > 0 ? Math.min(1, this.player.adrenalineTimer / 2.0) : 0
       });
 
       const canReinforceWall =
@@ -1259,6 +1533,10 @@ class BreachZeroApp {
         plantedSite: this.gameMode.plantedSite,
         plantProgress: this.gameMode.plantProgress,
         bombActionPrompt,
+        activeHardpoint: this.gameMode.activeHardpoint,
+        hardpointTimer: this.gameMode.hardpointTimer,
+        hardpointOwner: this.gameMode.hardpointOwner,
+        gunGameTier: this.gameMode.playerGunGameTier,
         reinforcementsLeft: this.reinforcementsLeft,
         canReinforceWall,
         playerCarryingFlag,

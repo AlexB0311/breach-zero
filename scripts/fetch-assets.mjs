@@ -27,11 +27,19 @@ const TEXTURES = [
   { id: 'corrugated_iron_02', name: 'container' },
   { id: 'dirty_carpet', name: 'carpet' },
   { id: 'stone_tiles', name: 'stone_tile' },
-  { id: 'rust_coarse_01', name: 'rust_metal' }
+  { id: 'rust_coarse_01', name: 'rust_metal' },
+  { id: 'snow_02', name: 'snow' },
+  { id: 'asphalt_snow', name: 'asphalt_snow' },
+  { id: 'long_white_tiles', name: 'lab_tile' },
+  { id: 'terrazzo_tiles', name: 'terrazzo' },
+  { id: 'painted_concrete', name: 'painted_concrete' },
+  { id: 'bark_brown_01', name: 'bark' }
 ];
 
 const HDRIS = [
-  { id: 'qwantani_dusk_2', name: 'dusk_sky' }
+  { id: 'qwantani_dusk_2', name: 'dusk_sky' },
+  { id: 'winter_evening', name: 'winter_sky' },
+  { id: 'overcast_industrial_courtyard', name: 'overcast_sky' }
 ];
 
 async function downloadFile(url, dest) {
