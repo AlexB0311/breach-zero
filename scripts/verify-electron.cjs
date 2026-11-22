@@ -19,7 +19,7 @@ const MIME_TYPES = {
   '.wasm': 'application/wasm'
 };
 
-const outDir = process.argv[2] || path.resolve(__dirname, '..', 'verify_shots_v3');
+const outDir = process.argv[2] || path.resolve(__dirname, '..', 'verify_shots_v31');
 fs.mkdirSync(outDir, { recursive: true });
 
 function startServer(distDir) {
@@ -83,10 +83,23 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(outDir, filename), (await win.webContents.capturePage()).toPNG());
   };
 
-  // Shot 1: V3.0 AAA Multi-Tab Command Hub over snowy Alpine Chalet live 3D flyby!
+  // Shot 1: V3.1 Refined Play Hub over snowy Alpine Chalet live 3D flyby!
   await captureClean('01_menu_play.png');
+  const playMetrics = await win.webContents.executeJavaScript(`
+    (() => {
+      const nav = document.getElementById('hub-topbar');
+      const dock = document.querySelector('.play-dock');
+      const launch = document.querySelector('.dock-row-launch');
+      return {
+        topbarOverflowX: nav ? nav.scrollWidth - nav.clientWidth : 0,
+        dockHeight: dock ? Math.round(dock.getBoundingClientRect().height) : 0,
+        dockOverflowX: dock ? dock.scrollWidth - dock.clientWidth : 0,
+        launchRowHeight: launch ? Math.round(launch.getBoundingClientRect().height) : 0
+      };
+    })()
+  `);
 
-  // Shot 2: Live 3D Armory Gunsmith Studio with Prestige Gold AK-12!
+  // Shot 2: Zero-scroll Live 3D Armory Gunsmith Studio with Prestige Gold AK-12!
   const armoryDebug = await win.webContents.executeJavaScript(`
     (() => {
       document.querySelector('#hub-nav [data-tab="armory"]')?.click();
@@ -97,22 +110,44 @@ app.whenReady().then(async () => {
       ld.primaryCustom.optic = 'acog';
       ld.primaryCustom.muzzle = 'suppressor';
       window.__BREACH_ZERO__.openTab('armory');
+      const panel = document.querySelector('.armory-panel');
       return {
         activeTab: window.__BREACH_ZERO__.getState().activeTab,
         armoryClassActive: document.getElementById('tab-armory')?.classList.contains('active'),
-        armoryChildren: window.__BREACH_ZERO__.app.renderer.armoryWeaponAnchor.children.length
+        armoryChildren: window.__BREACH_ZERO__.app.renderer.armoryWeaponAnchor.children.length,
+        panelScrollOverflowY: panel ? panel.scrollHeight - panel.clientHeight : 0
       };
     })()
   `);
   await wait(800);
   await captureClean('02_armory_gunsmith_3d.png');
 
-  // Shot 3: 12 Operators Gallery!
+  // Shot 3: Master-Detail 12 Operators + Right Dossier!
   await win.webContents.executeJavaScript(`document.querySelector('#hub-nav [data-tab="operators"]')?.click();`);
   await wait(350);
   await captureClean('03_operators_12.png');
 
-  // Shot 4: ALPINE CHALET — HARDPOINT MODE (Great Room Fireplace + Glowing Capture Beacon + Snow!)
+  // Shot 4: Multijoueur P2P Hub!
+  await win.webContents.executeJavaScript(`document.querySelector('#hub-nav [data-tab="online"]')?.click();`);
+  await wait(300);
+  await captureClean('04_online_hub.png');
+
+  // Shot 5: Career Stats Editorial View!
+  await win.webContents.executeJavaScript(`document.querySelector('#hub-nav [data-tab="career"]')?.click();`);
+  await wait(300);
+  await captureClean('05_career_stats.png');
+
+  // Shot 6: Settings Modal over Play tab!
+  await win.webContents.executeJavaScript(`
+    document.querySelector('#hub-nav [data-tab="play"]')?.click();
+    document.getElementById('btn-open-settings')?.click();
+  `);
+  await wait(300);
+  await captureClean('06_settings_modal.png');
+  await win.webContents.executeJavaScript(`document.getElementById('btn-settings-close')?.click();`);
+  await wait(150);
+
+  // Shot 7: In-game regression check (Alpine Chalet — Hardpoint)!
   await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('hardpoint', 'alpine_chalet', 'alpha');`);
   await wait(1100);
   const chaletState = await win.webContents.executeJavaScript(`
@@ -125,25 +160,10 @@ app.whenReady().then(async () => {
       return window.__BREACH_ZERO__.getState();
     })()
   `);
-  await wait(800);
-  await captureClean('04_alpine_chalet_hardpoint.png');
+  await wait(700);
+  await captureClean('07_alpine_chalet_hardpoint.png');
 
-  // Shot 5: METRO // LABS — GUN GAME MODE (Twin Subway Train Cars + Glazed Concourse Bridge + Bio-Lab!)
-  await win.webContents.executeJavaScript(`window.__BREACH_ZERO__.startMatch('gungame', 'metro_labs', 'alpha');`);
-  await wait(1100);
-  const metroState = await win.webContents.executeJavaScript(`
-    (() => {
-      const bz = window.__BREACH_ZERO__.app;
-      bz.physics.teleportPlayer({ x: -0.4, y: 0.1, z: 16.5 });
-      bz.player.yaw = -0.14;
-      bz.player.pitch = 0.06;
-      return window.__BREACH_ZERO__.getState();
-    })()
-  `);
-  await wait(800);
-  await captureClean('05_metro_labs_gungame.png');
-
-  const report = { armoryDebug, chaletState, metroState, errors };
+  const report = { playMetrics, armoryDebug, chaletState, errors };
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 
   server.close();

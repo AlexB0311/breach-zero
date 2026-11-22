@@ -29,7 +29,7 @@ import {
 } from '../config/loadouts';
 import { MAPS } from '../map/MapBuilder';
 
-export type HubTab = 'play' | 'armory' | 'operators' | 'online' | 'career' | 'settings';
+export type HubTab = 'play' | 'armory' | 'operators' | 'online' | 'career';
 
 export interface MenuCallbacks {
   onDeploy: () => void;
@@ -51,16 +51,25 @@ export interface MenuCallbacks {
 }
 
 const CROSSHAIR_COLORS = [
-  { hex: '#ffffff', name: 'BLANC' },
-  { hex: '#38bdf8', name: 'CYAN' },
-  { hex: '#4ade80', name: 'VERT' },
-  { hex: '#facc15', name: 'JAUNE' },
-  { hex: '#f87171', name: 'ROUGE' }
+  { hex: '#ffffff', name: 'Blanc' },
+  { hex: '#53b8e8', name: 'Cyan' },
+  { hex: '#3cc47c', name: 'Vert' },
+  { hex: '#e5a93b', name: 'Ambre' },
+  { hex: '#e05252', name: 'Rouge' }
 ];
+
+const MAP_SHORT_TAGS: Record<MapId, string> = {
+  alpine_chalet: 'Chalet · Neige',
+  metro_labs: 'Métro & Labo',
+  villa_kilo: 'Maison 3 étages',
+  citadel_bank: 'Banque & Coffre',
+  port_kraken: 'Port Cargo'
+};
 
 export class MenuUI {
   private elMainMenu = document.getElementById('main-menu')!;
   private elPause = document.getElementById('pause-menu')!;
+  private elSettings = document.getElementById('settings-modal')!;
   private elControls = document.getElementById('controls-modal')!;
   private elMatchEnd = document.getElementById('match-end')!;
   private elLock = document.getElementById('lock-overlay')!;
@@ -92,7 +101,7 @@ export class MenuUI {
     this.bindOperatorsTab();
     this.bindOnlineTab();
     this.bindCareerTab();
-    this.bindSettingsTab();
+    this.bindSettingsModal();
     this.bindModals();
 
     this.renderPlayLoadouts();
@@ -114,15 +123,10 @@ export class MenuUI {
     document.querySelectorAll('#hub-content .tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === `tab-${tab}`);
     });
-    if (tab === 'armory') {
-      this.renderArmoryUI();
-    } else if (tab === 'career') {
-      this.renderCareerUI();
-    } else if (tab === 'operators') {
-      this.renderOperatorsGallery();
-    } else if (tab === 'play') {
-      this.renderPlayLoadouts();
-    }
+    if (tab === 'armory') this.renderArmoryUI();
+    else if (tab === 'career') this.renderCareerUI();
+    else if (tab === 'operators') this.renderOperatorsGallery();
+    else if (tab === 'play') this.renderPlayLoadouts();
     this.cb.onTabChanged(tab);
   }
 
@@ -137,13 +141,16 @@ export class MenuUI {
   }
 
   public hideLoading(gpuName: string): void {
-    this.elGpuInfo.textContent = `${gpuName} · RAPIER3D`;
+    this.elGpuInfo.textContent = gpuName;
     this.elLoading.classList.add('hidden');
   }
 
   public showMainMenu(visible: boolean): void {
     this.elMainMenu.classList.toggle('hidden', !visible);
-    if (visible) {
+    if (!visible) {
+      this.elSettings.classList.add('hidden');
+      this.elControls.classList.add('hidden');
+    } else {
       this.renderCareerUI();
       this.renderPlayLoadouts();
       if (this.activeTab === 'armory') this.emitArmoryWeaponPreview();
@@ -168,7 +175,7 @@ export class MenuUI {
     document.getElementById('btn-net-leave')!.classList.toggle('hidden', !connected && !roomCode);
 
     this.elOnlineTabBtn.classList.toggle('online-live', connected);
-    this.elOnlineTabBtn.textContent = connected ? `● ${roomCode}` : '● MULTI';
+    this.elOnlineTabBtn.textContent = connected ? `En ligne · ${roomCode}` : 'Multijoueur';
   }
 
   public updateLobbyPlayers(players: LobbyPlayer[]): void {
@@ -181,8 +188,8 @@ export class MenuUI {
       .map(
         (p) =>
           `<div class="lobby-peer ${p.team}">` +
-          `<span>${p.name} ${p.isHost ? '(HÔTE)' : ''}</span>` +
-          `<span>${p.team.toUpperCase()} · ${p.operatorId.toUpperCase()}</span></div>`
+          `<span>${p.name} ${p.isHost ? '(Hôte)' : ''}</span>` +
+          `<span>${p.team === 'alpha' ? 'Alpha' : 'Bravo'} · ${p.operatorId.toUpperCase()}</span></div>`
       )
       .join('');
   }
@@ -191,8 +198,8 @@ export class MenuUI {
     const log = document.getElementById('lobby-chat-log')!;
     const row = document.createElement('div');
     row.className = 'chat-msg';
-    row.style.borderLeftColor = team === 'alpha' ? '#38bdf8' : '#f97316';
-    row.textContent = `${from}: ${text}`;
+    row.style.borderLeftColor = team === 'alpha' ? '#53b8e8' : '#e67e45';
+    row.textContent = `${from} : ${text}`;
     log.appendChild(row);
     log.scrollTop = log.scrollHeight;
     while (log.children.length > 30) log.firstChild?.remove();
@@ -217,12 +224,12 @@ export class MenuUI {
     const stats = document.getElementById('end-stats')!;
 
     const labels: Record<GameMode, string> = {
-      domination: 'CONQUÊTE DE ZONE TERMINÉE',
-      tdm: 'MATCH À MORT TERMINÉ',
-      bomb: 'OPÉRATION BOMBE TERMINÉE',
-      ctf: 'CAPTURE DE DRAPEAU TERMINÉE',
-      hardpoint: 'POINT STRATÉGIQUE TERMINÉ',
-      gungame: 'JEU D’ARMES TERMINÉ'
+      domination: 'Conquête de zone terminée',
+      tdm: 'Match à mort terminé',
+      bomb: 'Opération Bombe terminée',
+      ctf: 'Capture de drapeau terminée',
+      hardpoint: 'Point stratégique terminé',
+      gungame: 'Jeu d’armes terminé'
     };
     tag.textContent = customLabel || labels[mode];
     title.textContent = draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE';
@@ -230,7 +237,7 @@ export class MenuUI {
     sA.textContent = String(scoreA);
     sB.textContent = String(scoreB);
     const kd = (playerKills / Math.max(1, playerDeaths)).toFixed(2);
-    stats.textContent = `STATS : ${playerKills} KILLS · ${playerDeaths} MORTS (K/D ${kd}) · ${playerCaps} OBJ · +${xpEarned} XP`;
+    stats.textContent = `${playerKills} éliminations · ${playerDeaths} morts (K/D ${kd}) · ${playerCaps} objectifs · +${xpEarned} XP`;
     this.elMatchEnd.classList.remove('hidden');
   }
 
@@ -238,9 +245,11 @@ export class MenuUI {
     this.elMatchEnd.classList.add('hidden');
   }
 
-  private updateDeployLabel(): void {
-    const mp = MAPS.find((m) => m.id === this.config.mapId);
-    this.elDeployBtn.textContent = `DÉPLOYER SUR ${mp?.name ?? 'ALPINE CHALET'}`;
+  private updateMapHero(): void {
+    const mp = MAPS.find((m) => m.id === this.config.mapId) || MAPS[0];
+    document.getElementById('play-map-tag')!.textContent = MAP_SHORT_TAGS[mp.id] || mp.tag;
+    document.getElementById('play-map-title')!.textContent = formatTitleCase(mp.name);
+    document.getElementById('play-map-desc')!.textContent = mp.subtitle;
   }
 
   private bindNavigation(): void {
@@ -250,6 +259,15 @@ export class MenuUI {
         this.openTab(tab);
       });
     });
+
+    document.getElementById('btn-open-settings')!.addEventListener('click', () => {
+      this.syncSettingsUI();
+      this.elSettings.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-open-controls')!.addEventListener('click', () => {
+      this.elControls.classList.remove('hidden');
+    });
   }
 
   private bindPlayTab(): void {
@@ -257,23 +275,23 @@ export class MenuUI {
     mapBox.innerHTML = '';
     for (const m of MAPS) {
       const btn = document.createElement('button');
-      btn.className = `map-card ${m.id === this.config.mapId ? 'active' : ''}`;
+      btn.className = `map-tile ${m.id === this.config.mapId ? 'active' : ''}`;
       btn.dataset.map = m.id;
-      btn.innerHTML = `<span class="mp-tag">${m.tag}</span><strong>${m.name}</strong><small>${m.subtitle}</small>`;
+      btn.innerHTML = `<strong>${formatTitleCase(m.name)}</strong><span>${MAP_SHORT_TAGS[m.id]}</span>`;
       btn.addEventListener('click', () => {
         if (this.config.mapId === m.id) return;
         this.config.mapId = m.id;
-        mapBox.querySelectorAll('.map-card').forEach((c) => c.classList.remove('active'));
+        mapBox.querySelectorAll('.map-tile').forEach((c) => c.classList.remove('active'));
         btn.classList.add('active');
-        this.updateDeployLabel();
+        this.updateMapHero();
         this.cb.onMapChanged(m.id);
         this.cb.onConfigChanged();
       });
       mapBox.appendChild(btn);
     }
-    this.updateDeployLabel();
+    this.updateMapHero();
 
-    const modeBtns = document.querySelectorAll('#menu-modes .mode-card');
+    const modeBtns = document.querySelectorAll('#menu-modes .pill-opt');
     modeBtns.forEach((btn) => {
       const m = btn.getAttribute('data-mode') as GameMode;
       btn.classList.toggle('active', m === this.config.mode);
@@ -283,6 +301,16 @@ export class MenuUI {
         btn.classList.add('active');
         this.cb.onConfigChanged();
       });
+    });
+
+    const ldSelect = document.getElementById('play-loadout-select') as HTMLSelectElement;
+    ldSelect.addEventListener('change', () => {
+      const chosen = this.loadouts.find((l) => l.id === ldSelect.value);
+      if (chosen) {
+        this.config.activeLoadoutId = chosen.id;
+        this.config.operatorId = chosen.operatorId;
+        this.cb.onConfigChanged();
+      }
     });
 
     const teamBtns = document.querySelectorAll('#menu-team .seg');
@@ -323,44 +351,26 @@ export class MenuUI {
 
     this.elDeployBtn.addEventListener('click', () => this.cb.onDeploy());
     document.getElementById('btn-jump-armory')!.addEventListener('click', () => this.openTab('armory'));
-    document.getElementById('btn-open-controls')!.addEventListener('click', () => {
-      this.elControls.classList.remove('hidden');
-    });
   }
 
   public renderPlayLoadouts(): void {
-    const pills = document.getElementById('play-loadout-pills')!;
+    const ldSelect = document.getElementById('play-loadout-select') as HTMLSelectElement;
     const active = this.getActiveLoadout();
-    pills.innerHTML = '';
-    for (const ld of this.loadouts) {
-      const b = document.createElement('button');
-      b.className = `ld-pill ${ld.id === active.id ? 'active' : ''}`;
-      b.textContent = ld.name.replace(/^CLASSE \d+ · /, '');
-      b.title = ld.name;
-      b.onclick = () => {
-        this.config.activeLoadoutId = ld.id;
-        this.config.operatorId = ld.operatorId;
-        this.renderPlayLoadouts();
-        this.cb.onConfigChanged();
-      };
-      pills.appendChild(b);
-    }
-
-    const op = getOperatorById(active.operatorId);
-    const prim = buildCustomizedWeapon(active.primaryId, active.primaryCustom);
-    const sec = buildCustomizedWeapon(active.secondaryId, active.secondaryCustom);
-    const camo = CAMOS.find((c) => c.id === active.primaryCustom.camo)?.name ?? 'CARBONE';
-    const sum = document.getElementById('play-loadout-summary')!;
-    sum.innerHTML =
-      `<b>${op.codename}</b> (${op.role}) · Arme : <b>${prim.name}</b> [${camo}] + ${sec.name}<br>` +
-      `Gadget : <b>${op.gadget.name}</b> (${op.gadget.count}×) · Grenade : <b>${active.throwableType.toUpperCase()}</b>`;
+    ldSelect.innerHTML = this.loadouts
+      .map((ld) => {
+        const op = getOperatorById(ld.operatorId);
+        const w = getWeaponById(ld.primaryId);
+        return `<option value="${ld.id}">${formatClassLabel(ld.name)} — ${op.codename} (${w.name})</option>`;
+      })
+      .join('');
+    ldSelect.value = active.id;
   }
 
   private bindArmoryTab(): void {
     const nameInp = document.getElementById('armory-class-name') as HTMLInputElement;
     nameInp.addEventListener('input', () => {
       const ld = this.getActiveLoadout();
-      ld.name = nameInp.value.toUpperCase() || 'CLASSE PERSO';
+      ld.name = nameInp.value.trim() || 'Classe perso';
       this.renderArmoryLoadoutTabs();
       this.renderPlayLoadouts();
       this.cb.onLoadoutsChanged();
@@ -373,6 +383,40 @@ export class MenuUI {
         btn.classList.add('active');
         this.renderArmoryUI();
       });
+    });
+
+    const wSel = document.getElementById('armory-weapon-select') as HTMLSelectElement;
+    wSel.addEventListener('change', () => {
+      const ld = this.getActiveLoadout();
+      if (this.armorySlot === 'secondary') ld.secondaryId = wSel.value;
+      else ld.primaryId = wSel.value;
+      this.renderArmoryUI();
+      this.cb.onLoadoutsChanged();
+    });
+
+    const bindAttSelect = (id: string, key: 'optic' | 'muzzle' | 'grip' | 'mag') => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.addEventListener('change', () => {
+        const ld = this.getActiveLoadout();
+        const target = this.armorySlot === 'secondary' ? ld.secondaryCustom : ld.primaryCustom;
+        (target as unknown as Record<string, string>)[key] = sel.value;
+        this.renderArmoryUI();
+        this.cb.onLoadoutsChanged();
+      });
+    };
+    bindAttSelect('att-optic-sel', 'optic');
+    bindAttSelect('att-muzzle-sel', 'muzzle');
+    bindAttSelect('att-grip-sel', 'grip');
+    bindAttSelect('att-mag-sel', 'mag');
+
+    const opSel = document.getElementById('armory-op-select') as HTMLSelectElement;
+    opSel.addEventListener('change', () => {
+      const ld = this.getActiveLoadout();
+      ld.operatorId = opSel.value;
+      this.config.operatorId = opSel.value;
+      this.renderArmoryUI();
+      this.cb.onLoadoutsChanged();
+      this.cb.onConfigChanged();
     });
 
     document.querySelectorAll('#armory-throwable .seg').forEach((btn) => {
@@ -391,8 +435,8 @@ export class MenuUI {
     tabs.innerHTML = '';
     this.loadouts.forEach((ld, idx) => {
       const b = document.createElement('button');
-      b.className = `ld-pill ${ld.id === active.id ? 'active' : ''}`;
-      b.textContent = `C${idx + 1}`;
+      b.className = `ld-tab-btn ${ld.id === active.id ? 'active' : ''}`;
+      b.textContent = `Classe ${idx + 1}`;
       b.title = ld.name;
       b.onclick = () => {
         this.config.activeLoadoutId = ld.id;
@@ -409,7 +453,7 @@ export class MenuUI {
     this.renderArmoryLoadoutTabs();
 
     const nameInp = document.getElementById('armory-class-name') as HTMLInputElement;
-    nameInp.value = ld.name;
+    nameInp.value = formatClassLabel(ld.name);
 
     const gunPane = document.getElementById('armory-gunsmith-pane')!;
     const opPane = document.getElementById('armory-operator-pane')!;
@@ -417,23 +461,18 @@ export class MenuUI {
     opPane.classList.toggle('hidden', this.armorySlot !== 'operator');
 
     if (this.armorySlot === 'operator') {
-      const opList = document.getElementById('armory-op-list')!;
-      opList.innerHTML = '';
-      for (const op of OPERATORS) {
-        const card = document.createElement('button');
-        card.className = `op-card ${op.id === ld.operatorId ? 'active' : ''}`;
-        card.innerHTML =
-          `<div class="mini-hex" style="background:${op.color}">${op.icon}</div>` +
-          `<div><div class="op-nm">${op.codename}</div><div class="op-wp">${op.gadget.name}</div></div>`;
-        card.onclick = () => {
-          ld.operatorId = op.id;
-          this.config.operatorId = op.id;
-          this.renderArmoryUI();
-          this.cb.onLoadoutsChanged();
-          this.cb.onConfigChanged();
-        };
-        opList.appendChild(card);
-      }
+      const opSel = document.getElementById('armory-op-select') as HTMLSelectElement;
+      opSel.innerHTML = OPERATORS.map(
+        (op) => `<option value="${op.id}">${op.codename} — ${formatTitleCase(op.role)} (${op.gadget.name})</option>`
+      ).join('');
+      opSel.value = ld.operatorId;
+
+      const cur = getOperatorById(ld.operatorId);
+      document.getElementById('armory-op-summary')!.innerHTML =
+        `<strong>${cur.codename}</strong> · ${85 + cur.armor * 15} PV · Vitesse ${cur.speed}/3<br>` +
+        `${cur.bio}<br><br>` +
+        `<strong>Gadget : ${cur.gadget.name} (${cur.gadget.count}×)</strong> — ${cur.gadget.desc}`;
+
       document.querySelectorAll('#armory-throwable .seg').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-th') === ld.throwableType);
       });
@@ -446,57 +485,41 @@ export class MenuUI {
     const currentId = isPrim ? ld.primaryId : ld.secondaryId;
     const custom = isPrim ? ld.primaryCustom : ld.secondaryCustom;
 
-    // Weapons list
-    const wList = document.getElementById('armory-weapon-list')!;
-    wList.innerHTML = '';
-    for (const wid of weaponIds) {
-      const w = getWeaponById(wid);
-      const b = document.createElement('button');
-      b.className = `chip-btn ${wid === currentId ? 'active' : ''}`;
-      b.innerHTML = `${w.name}<small>${w.category.toUpperCase()}</small>`;
-      b.onclick = () => {
-        if (isPrim) ld.primaryId = wid;
-        else ld.secondaryId = wid;
-        this.renderArmoryUI();
-        this.cb.onLoadoutsChanged();
-      };
-      wList.appendChild(b);
-    }
+    const wSel = document.getElementById('armory-weapon-select') as HTMLSelectElement;
+    wSel.innerHTML = weaponIds
+      .map((wid) => {
+        const w = getWeaponById(wid);
+        return `<option value="${wid}">${w.name} (${categoryLabel(w.category)})</option>`;
+      })
+      .join('');
+    wSel.value = currentId;
 
-    const renderAtts = <T extends string>(
-      elId: string,
+    const fillSelect = <T extends string>(
+      id: string,
       opts: { id: T; name: string; desc: string }[],
-      selected: T,
-      onPick: (v: T) => void
+      selected: T
     ) => {
-      const el = document.getElementById(elId)!;
-      el.innerHTML = '';
-      for (const o of opts) {
-        const b = document.createElement('button');
-        b.className = `chip-btn ${o.id === selected ? 'active' : ''}`;
-        b.textContent = o.name;
-        b.title = o.desc;
-        b.onclick = () => {
-          onPick(o.id);
-          this.renderArmoryUI();
-          this.cb.onLoadoutsChanged();
-        };
-        el.appendChild(b);
-      }
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.innerHTML = opts.map((o) => `<option value="${o.id}">${formatTitleCase(o.name)}</option>`).join('');
+      sel.value = selected;
     };
 
-    renderAtts('att-optic', OPTIC_OPTIONS, custom.optic, (v) => (custom.optic = v));
-    renderAtts('att-muzzle', MUZZLE_OPTIONS, custom.muzzle, (v) => (custom.muzzle = v));
-    renderAtts('att-grip', GRIP_OPTIONS, custom.grip, (v) => (custom.grip = v));
-    renderAtts('att-mag', MAG_OPTIONS, custom.mag, (v) => (custom.mag = v));
+    fillSelect('att-optic-sel', OPTIC_OPTIONS, custom.optic);
+    fillSelect('att-muzzle-sel', MUZZLE_OPTIONS, custom.muzzle);
+    fillSelect('att-grip-sel', GRIP_OPTIONS, custom.grip);
+    fillSelect('att-mag-sel', MAG_OPTIONS, custom.mag);
 
-    // Camo swatches
+    const activeCamo = CAMOS.find((c) => c.id === custom.camo) || CAMOS[0];
+    document.getElementById('att-camo-label')!.textContent = formatTitleCase(activeCamo.name);
+
     const camoEl = document.getElementById('att-camo')!;
     camoEl.innerHTML = '';
     for (const c of CAMOS) {
       const b = document.createElement('button');
-      b.className = `swatch-btn ${c.id === custom.camo ? 'active' : ''}`;
-      b.innerHTML = `<span class="swatch-dot" style="background:linear-gradient(135deg,${c.primary},${c.accent})"></span>${c.name}`;
+      b.className = `color-dot-btn ${c.id === custom.camo ? 'active' : ''}`;
+      b.style.background = `linear-gradient(135deg, ${c.primary} 0%, ${c.accent} 100%)`;
+      b.title = formatTitleCase(c.name);
+      b.setAttribute('aria-label', formatTitleCase(c.name));
       b.onclick = () => {
         custom.camo = c.id;
         this.renderArmoryUI();
@@ -504,6 +527,15 @@ export class MenuUI {
       };
       camoEl.appendChild(b);
     }
+
+    const optD = OPTIC_OPTIONS.find((x) => x.id === custom.optic)?.desc ?? '';
+    const muzD = MUZZLE_OPTIONS.find((x) => x.id === custom.muzzle)?.desc ?? '';
+    const gripD = GRIP_OPTIONS.find((x) => x.id === custom.grip)?.desc ?? '';
+    const magD = MAG_OPTIONS.find((x) => x.id === custom.mag)?.desc ?? '';
+    document.getElementById('armory-att-summary')!.textContent = [optD, muzD, gripD, magD]
+      .filter((s) => s && s !== 'Standard' && s !== 'Équilibré')
+      .slice(0, 3)
+      .join(' · ') || 'Configuration équilibrée prête au combat.';
 
     this.emitArmoryWeaponPreview();
   }
@@ -520,32 +552,24 @@ export class MenuUI {
   }
 
   private renderWeaponStatsCard(spec: WeaponSpec): void {
-    const catLabels: Record<string, string> = {
-      ar: 'FUSIL D’ASSAUT',
-      smg: 'PISTOLET-MITRAILLEUR',
-      shotgun: 'FUSIL À POMPE',
-      dmr: 'FUSIL DE PRÉCISION',
-      lmg: 'MITRAILLEUSE LOURDE',
-      pistol: 'ARME DE POING'
-    };
     document.getElementById('ws-cat')!.textContent =
-      `${catLabels[spec.category] || spec.category.toUpperCase()}${spec.suppressed ? ' · SILENCIEUX' : ''}`;
+      `${categoryLabel(spec.category)}${spec.suppressed ? ' · Silencieux' : ''}`;
     document.getElementById('ws-name')!.textContent = spec.name;
     document.getElementById('ws-specs')!.textContent =
-      `${spec.magSize} BALLES · ${spec.rpm} CPM · ${spec.reloadTime.toFixed(1)}s`;
+      `${spec.magSize} balles · ${spec.rpm} CPM · ${spec.reloadTime.toFixed(1)}s`;
 
-    const dmgScore = Math.min(100, Math.round((spec.damage * (spec.pellets ? 3.2 : 1.0)) * 1.15));
+    const dmgScore = Math.min(100, Math.round(spec.damage * (spec.pellets ? 3.2 : 1.0) * 1.15));
     const rpmScore = Math.min(100, Math.round((spec.rpm / 1200) * 100));
     const accScore = Math.min(100, Math.max(15, Math.round((1 - spec.spreadAds * 28) * 100)));
     const ctrlScore = Math.min(100, Math.max(15, Math.round((1 - spec.recoilPitch * 11) * 100)));
     const mobScore = Math.min(100, Math.round((spec.adsSpeed ?? 1) * 68));
 
     const bars = [
-      { lbl: 'DÉGÂTS', val: dmgScore },
-      { lbl: 'CADENCE', val: rpmScore },
-      { lbl: 'PRÉCISION', val: accScore },
-      { lbl: 'CONTRÔLE', val: ctrlScore },
-      { lbl: 'MANIABILITÉ', val: mobScore }
+      { lbl: 'Dégâts', val: dmgScore },
+      { lbl: 'Cadence', val: rpmScore },
+      { lbl: 'Précision', val: accScore },
+      { lbl: 'Contrôle', val: ctrlScore },
+      { lbl: 'Maniabilité', val: mobScore }
     ];
     document.getElementById('ws-bars')!.innerHTML = bars
       .map(
@@ -576,15 +600,10 @@ export class MenuUI {
     const list = OPERATORS.filter((o) => this.opFilter === 'ALL' || o.faction === this.opFilter);
     for (const op of list) {
       const card = document.createElement('button');
-      card.className = `op-big-card ${op.id === ld.operatorId ? 'active' : ''}`;
-      const pips = (n: number) => '■'.repeat(n) + '□'.repeat(3 - n);
+      card.className = `op-tile ${op.id === ld.operatorId ? 'active' : ''}`;
       card.innerHTML =
-        `<div class="op-big-top">` +
-        `<div class="mini-hex" style="background:${op.color}">${op.icon}</div>` +
-        `<div><div class="op-nm">${op.codename}</div><div class="op-big-role">${op.faction} · ${op.role}</div></div>` +
-        `</div>` +
-        `<div class="op-big-stats"><span>ARMURE ${pips(op.armor)}</span><span>VITESSE ${pips(op.speed)}</span></div>` +
-        `<div class="op-big-gadget">⚡ ${op.gadget.name} (${op.gadget.count}×) · ${op.primary.name}</div>`;
+        `<div class="op-mono" style="background:${op.color}">${op.icon}</div>` +
+        `<div><div class="op-tile-name">${op.codename}</div><div class="op-tile-role">${formatTitleCase(op.role.split('·')[0].trim())}</div></div>`;
       card.onclick = () => {
         ld.operatorId = op.id;
         this.config.operatorId = op.id;
@@ -597,10 +616,20 @@ export class MenuUI {
     }
 
     const sel = getOperatorById(ld.operatorId);
+    const hp = 85 + sel.armor * 15;
     document.getElementById('ops-detail-footer')!.innerHTML =
-      `<b>${sel.codename}</b> (${sel.role} · ${sel.faction}) — ${sel.bio}<br>` +
-      `<b>GADGET UNIQUE : ${sel.gadget.name} (${sel.gadget.count}×)</b> — ${sel.gadget.desc} · ` +
-      `Équipé sur <b>${ld.name}</b> (${85 + sel.armor * 15} PV)`;
+      `<div class="dossier-head">` +
+      `<div class="dossier-mono" style="background:${sel.color}">${sel.icon}</div>` +
+      `<div><div class="dossier-name">${sel.codename}</div><div class="dossier-faction">${sel.faction === 'ASSAUT' ? 'Assaut' : 'Tactique'} · ${formatTitleCase(sel.role)}</div></div>` +
+      `</div>` +
+      `<p class="dossier-bio">${sel.bio}</p>` +
+      `<div class="dossier-stats">` +
+      `<div class="ds-row"><span>Points de vie</span><strong>${hp} PV (Armure ${sel.armor}/3)</strong></div>` +
+      `<div class="ds-row"><span>Mobilité</span><strong>Vitesse ${sel.speed}/3</strong></div>` +
+      `</div>` +
+      `<div class="dossier-block"><span class="dossier-lbl">Arme signature</span><span class="dossier-val">${sel.primary.name}</span></div>` +
+      `<div class="dossier-block"><span class="dossier-lbl">Gadget unique (${sel.gadget.count}×)</span><span class="dossier-val">${sel.gadget.name}</span><span class="dossier-desc">${sel.gadget.desc}</span></div>` +
+      `<div class="dossier-foot">Affecté à : <strong>${formatClassLabel(ld.name)}</strong></div>`;
   }
 
   private bindOnlineTab(): void {
@@ -628,8 +657,8 @@ export class MenuUI {
       const code = document.getElementById('net-room-code')!.textContent || '';
       navigator.clipboard?.writeText(code).catch(() => {});
       const b = document.getElementById('btn-copy-code')!;
-      b.textContent = 'COPIÉ !';
-      setTimeout(() => (b.textContent = 'COPIER'), 1400);
+      b.textContent = 'Copié';
+      setTimeout(() => (b.textContent = 'Copier'), 1400);
     });
 
     document.querySelectorAll('#net-team-switch .seg').forEach((btn) => {
@@ -667,32 +696,37 @@ export class MenuUI {
 
   private renderCareerUI(): void {
     const info = getLevelInfo(this.profile.xp);
-    document.getElementById('hub-lvl')!.textContent = `NIV ${info.level}`;
-    document.getElementById('hub-rank')!.textContent = info.rank;
+    const rankFmt = formatTitleCase(info.rank);
+    document.getElementById('hub-lvl')!.textContent = `Niv. ${info.level}`;
+    document.getElementById('hub-rank')!.textContent = rankFmt;
 
-    document.getElementById('career-lvl-badge')!.textContent = String(info.level);
-    document.getElementById('career-rank-title')!.textContent = info.rank;
+    document.getElementById('career-lvl-badge')!.textContent = `Niv. ${info.level}`;
+    document.getElementById('career-rank-title')!.textContent = rankFmt;
     document.getElementById('career-xp-text')!.textContent =
-      `${this.profile.xp} XP TOTAL · ${info.nextXp} XP AVANT NIVEAU ${info.level + 1}`;
+      `${this.profile.xp} XP · ${info.nextXp} XP avant le niveau ${info.level + 1}`;
     document.getElementById('career-xp-fill')!.style.width = `${Math.round(info.progress01 * 100)}%`;
 
     const kd = (this.profile.kills / Math.max(1, this.profile.deaths)).toFixed(2);
-    const kpis = [
-      { v: String(this.profile.kills), l: 'ÉLIMINATIONS' },
-      { v: String(this.profile.deaths), l: 'MORTS' },
-      { v: kd, l: 'RATIO K/D' },
-      { v: String(this.profile.headshots), l: 'TIRS À LA TÊTE' },
-      { v: String(this.profile.wallbangs), l: 'WALLBANGS' },
-      { v: `${this.profile.wins}/${this.profile.matches}`, l: 'VICTOIRES' },
-      { v: String(this.profile.captures), l: 'OBJECTIFS' },
-      { v: String(this.profile.cellsDestroyed), l: 'MURS DÉTRUITS' }
+    const primary = [
+      { l: 'Éliminations', v: String(this.profile.kills) },
+      { l: 'Ratio K/D', v: kd },
+      { l: 'Victoires', v: `${this.profile.wins} / ${this.profile.matches}` },
+      { l: 'Tirs à la tête', v: String(this.profile.headshots) }
     ];
-    document.getElementById('career-kpi-grid')!.innerHTML = kpis
-      .map((k) => `<div class="kpi-card"><div class="kpi-val">${k.v}</div><div class="kpi-lbl">${k.l}</div></div>`)
-      .join('');
+    const secondary = [
+      { l: 'Morts', v: String(this.profile.deaths) },
+      { l: 'Wallbangs', v: String(this.profile.wallbangs) },
+      { l: 'Objectifs', v: String(this.profile.captures) },
+      { l: 'Murs détruits', v: String(this.profile.cellsDestroyed) }
+    ];
+    const renderStrip = (items: { l: string; v: string }[]) =>
+      items.map((k) => `<div class="kpi-cell"><div class="kpi-cell-lbl">${k.l}</div><div class="kpi-cell-val">${k.v}</div></div>`).join('');
+
+    document.getElementById('career-kpi-primary')!.innerHTML = renderStrip(primary);
+    document.getElementById('career-kpi-secondary')!.innerHTML = renderStrip(secondary);
   }
 
-  private bindSettingsTab(): void {
+  private bindSettingsModal(): void {
     const bindRange = (id: string, valId: string, fmt: (n: number) => string, apply: (n: number) => void) => {
       const inp = document.getElementById(id) as HTMLInputElement;
       const lbl = document.getElementById(valId)!;
@@ -733,12 +767,13 @@ export class MenuUI {
     xhBox.innerHTML = '';
     for (const c of CROSSHAIR_COLORS) {
       const b = document.createElement('button');
-      b.className = `swatch-btn ${this.config.crosshairColor === c.hex ? 'active' : ''}`;
-      b.dataset.hex = c.hex;
-      b.innerHTML = `<span class="swatch-dot" style="background:${c.hex}"></span>${c.name}`;
+      b.className = `color-dot-btn ${this.config.crosshairColor === c.hex ? 'active' : ''}`;
+      b.style.background = c.hex;
+      b.title = c.name;
+      b.setAttribute('aria-label', c.name);
       b.onclick = () => {
         this.config.crosshairColor = c.hex;
-        xhBox.querySelectorAll('.swatch-btn').forEach((x) => x.classList.remove('active'));
+        xhBox.querySelectorAll('.color-dot-btn').forEach((x) => x.classList.remove('active'));
         b.classList.add('active');
         this.cb.onConfigChanged();
       };
@@ -757,17 +792,31 @@ export class MenuUI {
       this.config.showFps = (e.target as HTMLInputElement).checked;
       this.cb.onConfigChanged();
     });
+
+    const closeSettings = () => this.elSettings.classList.add('hidden');
+    document.getElementById('btn-settings-close')!.addEventListener('click', closeSettings);
+    document.getElementById('btn-settings-save')!.addEventListener('click', closeSettings);
+    this.elSettings.addEventListener('click', (e) => {
+      if (e.target === this.elSettings) closeSettings();
+    });
   }
 
   private bindModals(): void {
     document.getElementById('btn-resume')!.addEventListener('click', () => this.cb.onResume());
     document.getElementById('btn-restart')!.addEventListener('click', () => this.cb.onRestart());
     document.getElementById('btn-quit-menu')!.addEventListener('click', () => this.cb.onQuitToMenu());
+    document.getElementById('btn-pause-settings')!.addEventListener('click', () => {
+      this.syncSettingsUI();
+      this.elSettings.classList.remove('hidden');
+    });
     document.getElementById('btn-pause-controls')!.addEventListener('click', () => {
       this.elControls.classList.remove('hidden');
     });
     document.getElementById('btn-controls-close')!.addEventListener('click', () => {
       this.elControls.classList.add('hidden');
+    });
+    this.elControls.addEventListener('click', (e) => {
+      if (e.target === this.elControls) this.elControls.classList.add('hidden');
     });
     document.getElementById('btn-end-replay')!.addEventListener('click', () => {
       this.hideMatchEnd();
@@ -799,4 +848,50 @@ export class MenuUI {
     (document.getElementById('cfg-inv-y') as HTMLInputElement).checked = this.config.invertY;
     (document.getElementById('cfg-fps') as HTMLInputElement).checked = this.config.showFps;
   }
+}
+
+const ACRONYM_RX = /\b(Acog|Sd|Peq|Cqb|Smg|Dmr|Lmg|Ap|Fmj|Hp|Ir|Flir|Xp|P2p|R6|3d|Red|Holo)\b/g;
+const ACRONYM_MAP: Record<string, string> = {
+  Acog: 'ACOG',
+  Sd: 'SD',
+  Peq: 'PEQ',
+  Cqb: 'CQB',
+  Smg: 'SMG',
+  Dmr: 'DMR',
+  Lmg: 'LMG',
+  Ap: 'AP',
+  Fmj: 'FMJ',
+  Hp: 'HP',
+  Ir: 'IR',
+  Flir: 'FLIR',
+  Xp: 'XP',
+  P2p: 'P2P',
+  R6: 'R6',
+  '3d': '3D',
+  Red: 'Red',
+  Holo: 'Holo'
+};
+
+function formatTitleCase(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/(^|\s|[-/·])([a-zà-öø-ÿ])/g, (_m, sep, ch) => `${sep}${ch.toUpperCase()}`)
+    .replace(ACRONYM_RX, (m) => ACRONYM_MAP[m] || m);
+}
+
+function formatClassLabel(raw: string): string {
+  const cleaned = raw.replace(/^CLASSE \d+\s*·\s*/i, '');
+  return formatTitleCase(cleaned);
+}
+
+function categoryLabel(cat: string): string {
+  const map: Record<string, string> = {
+    ar: "Fusil d'assaut",
+    smg: 'Pistolet-mitrailleur',
+    shotgun: 'Fusil à pompe',
+    dmr: 'Fusil de précision',
+    lmg: 'Mitrailleuse lourde',
+    pistol: 'Arme de poing'
+  };
+  return map[cat] || cat;
 }

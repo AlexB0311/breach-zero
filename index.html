@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://*.peerjs.com wss://*.peerjs.com https://0.peerjs.com wss://0.peerjs.com;" />
-  <title>BREACH // ZERO v3.0 — Operation Apex</title>
+  <title>BREACH // ZERO v3.1 — Operation Apex</title>
 </head>
 <body>
   <div id="viewport"></div>
@@ -189,268 +189,287 @@
   <!-- LOADING SCREEN -->
   <div id="loading-screen">
     <div class="ld-brand">BREACH<span>//</span>ZERO</div>
-    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V3.0 APEX...</div>
+    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V3.1 APEX...</div>
     <div class="ld-bar"><div class="ld-bar-fill" id="loading-fill"></div></div>
   </div>
 
-  <!-- AAA MULTI-TAB COMMAND HUB (OVER LIVE 3D MAP OR 3D ARMORY STUDIO) -->
+  <!-- AAA COMMAND HUB V3.1 (REFINED MODERN TACTICAL UI) -->
   <div id="main-menu" class="screen hub-shell hidden">
     <!-- TOP NAVIGATION BAR -->
     <header id="hub-topbar">
       <div class="hub-brand">
+        <span class="hub-mark" aria-hidden="true"></span>
         <div class="hub-logo">BREACH<span>//</span>ZERO</div>
-        <div class="hub-ver">V3.0 APEX</div>
+        <span class="hub-ver">3.1</span>
       </div>
 
       <nav class="hub-nav" id="hub-nav">
-        <button class="hub-tab active" data-tab="play">JOUER</button>
-        <button class="hub-tab" data-tab="armory">ARMURERIE</button>
-        <button class="hub-tab" data-tab="operators">OPÉRATEURS <span class="tab-cnt">12</span></button>
-        <button class="hub-tab" data-tab="online" id="tab-btn-online">● MULTI</button>
-        <button class="hub-tab" data-tab="career">CARRIÈRE</button>
-        <button class="hub-tab" data-tab="settings">OPTIONS</button>
+        <button class="hub-tab active" data-tab="play">Jouer</button>
+        <button class="hub-tab" data-tab="armory">Armurerie</button>
+        <button class="hub-tab" data-tab="operators">Opérateurs</button>
+        <button class="hub-tab" data-tab="online" id="tab-btn-online">Multijoueur</button>
+        <button class="hub-tab" data-tab="career">Carrière</button>
       </nav>
 
       <div class="hub-right">
         <div class="rank-chip" id="hub-rank-chip">
-          <span class="rk-lvl" id="hub-lvl">NIV 1</span>
-          <span class="rk-name" id="hub-rank">RECRUE</span>
+          <span class="rk-lvl" id="hub-lvl">Niv. 1</span>
+          <span class="rk-dot">·</span>
+          <span class="rk-name" id="hub-rank">Recrue</span>
         </div>
-        <span class="hw-pill" id="menu-gpu-info">WEBGL2 PBR · RAPIER3D</span>
+        <button class="icon-btn" id="btn-open-settings" title="Paramètres" aria-label="Paramètres">⚙</button>
+        <button class="icon-btn" id="btn-open-controls" title="Contrôles" aria-label="Contrôles">?</button>
       </div>
     </header>
 
     <!-- HUB CONTENT AREA -->
     <main id="hub-content">
-      <!-- TAB 1: JOUER -->
+      <!-- TAB 1: JOUER — CINEMATIC FULL-STAGE + CLEAN BOTTOM DOCK -->
       <section class="tab-panel active" id="tab-play">
-        <div class="play-sidebar">
-          <div class="menu-section">
-            <label>CARTE TACTIQUE — 5 ENVIRONNEMENTS 3D EN DIRECT</label>
-            <div class="map-cards-5" id="menu-maps"></div>
+        <div class="play-stage-bottom">
+          <div class="play-hero-meta">
+            <div class="play-hero-eyebrow" id="play-map-tag">Chalet 3 étages · Hiver</div>
+            <h1 class="play-hero-title" id="play-map-title">Alpine Chalet</h1>
+            <p class="play-hero-desc" id="play-map-desc">Cheminée centrale, cave à vin, garage motoneige et chutes de neige.</p>
           </div>
 
-          <div class="menu-section">
-            <label>MODE DE JEU (6 MODES)</label>
-            <div class="mode-cards-6" id="menu-modes">
-              <button class="mode-card active" data-mode="domination">
-                <span class="mc-badge">COD × R6</span><strong>CONQUÊTE</strong>
-              </button>
-              <button class="mode-card" data-mode="hardpoint">
-                <span class="mc-badge">NEW · ROTATION</span><strong>POINT STRAT.</strong>
-              </button>
-              <button class="mode-card" data-mode="bomb">
-                <span class="mc-badge">R6 SIEGE</span><strong>BOMBE</strong>
-              </button>
-              <button class="mode-card" data-mode="ctf">
-                <span class="mc-badge">COD CTF</span><strong>DRAPEAU</strong>
-              </button>
-              <button class="mode-card" data-mode="tdm">
-                <span class="mc-badge">ÉQUIPES</span><strong>MATCH À MORT</strong>
-              </button>
-              <button class="mode-card" data-mode="gungame">
-                <span class="mc-badge">NEW · 12 ARMES</span><strong>JEU D'ARMES</strong>
-              </button>
-            </div>
-          </div>
-
-          <div class="menu-section">
-            <div class="sec-hdr-row">
-              <label>CLASSE PERSONNALISÉE ACTIVE</label>
-              <button class="mini-link" id="btn-jump-armory">MODIFIER DANS L'ARMURERIE →</button>
-            </div>
-            <div class="loadout-pills" id="play-loadout-pills"></div>
-            <div class="op-detail-bar" id="play-loadout-summary"></div>
-          </div>
-
-          <div class="menu-row-3">
-            <div class="menu-section">
-              <label>CAMP</label>
-              <div class="seg-group" id="menu-team">
-                <button class="seg active" data-v="alpha">ATTAQUE</button>
-                <button class="seg" data-v="bravo">DÉFENSE</button>
+          <div class="play-dock">
+            <div class="dock-row-top">
+              <div class="dock-group maps-group">
+                <span class="dock-lbl">Carte</span>
+                <div class="map-strip" id="menu-maps"></div>
+              </div>
+              <div class="dock-divider"></div>
+              <div class="dock-group modes-group">
+                <span class="dock-lbl">Mode de jeu</span>
+                <div class="mode-strip" id="menu-modes">
+                  <button class="pill-opt active" data-mode="domination">Conquête</button>
+                  <button class="pill-opt" data-mode="hardpoint">Point Strat.</button>
+                  <button class="pill-opt" data-mode="bomb">Bombe R6</button>
+                  <button class="pill-opt" data-mode="ctf">Drapeau</button>
+                  <button class="pill-opt" data-mode="tdm">Match à Mort</button>
+                  <button class="pill-opt" data-mode="gungame">Jeu d'Armes</button>
+                </div>
               </div>
             </div>
-            <div class="menu-section">
-              <label>IA</label>
-              <div class="seg-group" id="menu-diff">
-                <button class="seg" data-v="0">REC</button>
-                <button class="seg active" data-v="1">TAC</button>
-                <button class="seg" data-v="2">VÉT</button>
+
+            <div class="dock-row-launch">
+              <div class="launch-controls">
+                <div class="ctrl-unit loadout-unit">
+                  <span class="dock-lbl">Classe active</span>
+                  <div class="loadout-inline">
+                    <select id="play-loadout-select" class="sleek-select sm"></select>
+                    <button class="ghost-btn" id="btn-jump-armory">Armurerie</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-unit">
+                  <span class="dock-lbl">Camp</span>
+                  <div class="seg-clean" id="menu-team">
+                    <button class="seg active" data-v="alpha">Attaque</button>
+                    <button class="seg" data-v="bravo">Défense</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-unit">
+                  <span class="dock-lbl">IA</span>
+                  <div class="seg-clean" id="menu-diff">
+                    <button class="seg" data-v="0">Recrue</button>
+                    <button class="seg active" data-v="1">Tactique</button>
+                    <button class="seg" data-v="2">Vétéran</button>
+                  </div>
+                </div>
+
+                <div class="ctrl-unit">
+                  <span class="dock-lbl">Format</span>
+                  <div class="seg-clean" id="menu-bots">
+                    <button class="seg" data-v="3">3v3</button>
+                    <button class="seg" data-v="4">4v4</button>
+                    <button class="seg active" data-v="5">5v5</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="launch-cta-wrap">
+                <div class="gpu-subtle" id="menu-gpu-info">WebGL2 PBR · Rapier3D</div>
+                <button id="btn-deploy" class="btn-deploy-main">Déployer</button>
               </div>
             </div>
-            <div class="menu-section">
-              <label>FORMAT</label>
-              <div class="seg-group" id="menu-bots">
-                <button class="seg" data-v="3">3v3</button>
-                <button class="seg" data-v="4">4v4</button>
-                <button class="seg active" data-v="5">5v5</button>
-              </div>
-            </div>
-          </div>
-
-          <button id="btn-deploy" class="btn-primary-cta">DÉPLOYER SUR ALPINE CHALET</button>
-
-          <div class="menu-footer-links">
-            <button class="link-btn" id="btn-open-controls">CONTRÔLES TACTIQUES</button>
-            <span class="ver-note">BREACH // ZERO V3.0 · 22 PACKS PBR · 16 ARMES · 12 OPÉRATEURS</span>
           </div>
         </div>
       </section>
 
-      <!-- TAB 2: ARMURERIE & GUNSMITH 3D -->
+      <!-- TAB 2: ARMURERIE & GUNSMITH 3D (ZERO-SCROLL ERGONOMIC STUDIO) -->
       <section class="tab-panel" id="tab-armory">
-        <div class="armory-left">
-          <div class="loadout-tabs" id="armory-loadout-tabs"></div>
+        <aside class="armory-panel">
+          <div class="loadout-tabs-clean" id="armory-loadout-tabs"></div>
 
-          <div class="armory-class-hdr">
-            <input type="text" id="armory-class-name" class="text-inp sm" maxlength="18" value="ASSAUT RAPIDE" />
-            <div class="seg-group sm" id="armory-slot-switch">
-              <button class="seg active" data-slot="primary">PRINCIPALE</button>
-              <button class="seg" data-slot="secondary">SECONDAIRE</button>
-              <button class="seg" data-slot="operator">OPÉRATEUR</button>
+          <div class="armory-top-controls">
+            <input type="text" id="armory-class-name" class="sleek-input" maxlength="22" value="Assaut Brèche" />
+            <div class="seg-clean full" id="armory-slot-switch">
+              <button class="seg active" data-slot="primary">Principale</button>
+              <button class="seg" data-slot="secondary">Secondaire</button>
+              <button class="seg" data-slot="operator">Équipement</button>
             </div>
           </div>
 
-          <div id="armory-gunsmith-pane" class="armory-scroll">
-            <div class="menu-section">
-              <label>MODÈLE D'ARME</label>
-              <div class="weapon-chips" id="armory-weapon-list"></div>
+          <div id="armory-gunsmith-pane" class="armory-fields">
+            <div class="field-row">
+              <label for="armory-weapon-select">Modèle d'arme</label>
+              <select id="armory-weapon-select" class="sleek-select"></select>
             </div>
-            <div class="menu-section">
-              <label>OPTIQUE / VISEUR</label>
-              <div class="att-chips" id="att-optic"></div>
+
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="att-optic-sel">Optique</label>
+                <select id="att-optic-sel" class="sleek-select"></select>
+              </div>
+              <div class="field-row">
+                <label for="att-muzzle-sel">Bouche &amp; Canon</label>
+                <select id="att-muzzle-sel" class="sleek-select"></select>
+              </div>
+              <div class="field-row">
+                <label for="att-grip-sel">Poignée &amp; Rail</label>
+                <select id="att-grip-sel" class="sleek-select"></select>
+              </div>
+              <div class="field-row">
+                <label for="att-mag-sel">Chargeur</label>
+                <select id="att-mag-sel" class="sleek-select"></select>
+              </div>
             </div>
-            <div class="menu-section">
-              <label>BOUCHE &amp; CANON</label>
-              <div class="att-chips" id="att-muzzle"></div>
+
+            <div class="field-row">
+              <div class="field-lbl-row">
+                <label>Camouflage PBR</label>
+                <span class="field-val" id="att-camo-label">Carbone Noir</span>
+              </div>
+              <div class="camo-dots" id="att-camo"></div>
             </div>
-            <div class="menu-section">
-              <label>POIGNÉE &amp; RAIL LASER</label>
-              <div class="att-chips" id="att-grip"></div>
-            </div>
-            <div class="menu-section">
-              <label>CHARGEUR</label>
-              <div class="att-chips" id="att-mag"></div>
-            </div>
-            <div class="menu-section">
-              <label>CAMOUFLAGE PBR</label>
-              <div class="camo-swatches" id="att-camo"></div>
-            </div>
+
+            <div class="armory-tip-line" id="armory-att-summary"></div>
           </div>
 
-          <div id="armory-operator-pane" class="armory-scroll hidden">
-            <div class="menu-section">
-              <label>OPÉRATEUR ASSIGNÉ À CETTE CLASSE</label>
-              <div class="mini-op-grid" id="armory-op-list"></div>
+          <div id="armory-operator-pane" class="armory-fields hidden">
+            <div class="field-row">
+              <label for="armory-op-select">Opérateur assigné</label>
+              <select id="armory-op-select" class="sleek-select"></select>
             </div>
-            <div class="menu-section">
-              <label>GRENADE TACTIQUE</label>
-              <div class="seg-group" id="armory-throwable">
-                <button class="seg" data-th="frag">GRENADE FRAG</button>
-                <button class="seg" data-th="flash">FLASHBANG</button>
-                <button class="seg" data-th="smoke">FUMIGÈNE</button>
+            <div class="op-mini-dossier" id="armory-op-summary"></div>
+            <div class="field-row">
+              <label>Grenade tactique</label>
+              <div class="seg-clean full" id="armory-throwable">
+                <button class="seg" data-th="frag">Frag</button>
+                <button class="seg" data-th="flash">Flashbang</button>
+                <button class="seg" data-th="smoke">Fumigène</button>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
 
-        <!-- Floating 3D Gunsmith Weapon Stats Card (bottom right over rotating 3D gun!) -->
-        <div class="armory-3d-overlay">
-          <div class="armory-hint">GLISSEZ LA SOURIS POUR PIVOTER L'ARME 3D · APERÇU PBR TEMPS RÉEL</div>
-          <div class="weapon-stats-card">
+        <!-- Clean Right Studio Overlay -->
+        <div class="armory-stage-overlay">
+          <div class="stage-hint">Glisser pour pivoter l'arme 3D</div>
+          <div class="weapon-specs-card">
             <div class="ws-head">
               <div>
-                <div class="ws-cat" id="ws-cat">FUSIL D'ASSAUT</div>
+                <div class="ws-cat" id="ws-cat">Fusil d'assaut</div>
                 <div class="ws-name" id="ws-name">R4-C</div>
               </div>
-              <div class="ws-specs" id="ws-specs">30 BALLES · 840 CPM</div>
+              <div class="ws-specs" id="ws-specs">30 balles · 840 CPM</div>
             </div>
             <div class="ws-bars" id="ws-bars"></div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: OPÉRATEURS (12) -->
+      <!-- TAB 3: OPÉRATEURS (12) — MASTER-DETAIL SPOTLIGHT -->
       <section class="tab-panel" id="tab-operators">
-        <div class="full-glass-pane">
-          <div class="pane-head-row">
-            <div>
-              <h2>ESCADRON OPÉRATEURS — 12 SPÉCIALISTES</h2>
-              <p class="modal-sub">CLIQUEZ SUR UN OPÉRATEUR POUR L'AFFECTER À VOTRE CLASSE ACTIVE</p>
+        <div class="hub-sheet ops-layout">
+          <div class="ops-list-col">
+            <div class="sheet-head">
+              <div>
+                <h2>Opérateurs</h2>
+                <p class="sheet-sub">12 spécialistes disponibles · affectation immédiate à votre classe active</p>
+              </div>
+              <div class="seg-clean" id="op-filter-group">
+                <button class="seg active" data-f="ALL">Tous</button>
+                <button class="seg" data-f="ASSAUT">Assaut</button>
+                <button class="seg" data-f="TACTIQUE">Tactique</button>
+              </div>
             </div>
-            <div class="seg-group sm" id="op-filter-group">
-              <button class="seg active" data-f="ALL">TOUS (12)</button>
-              <button class="seg" data-f="ASSAUT">ASSAUT (6)</button>
-              <button class="seg" data-f="TACTIQUE">TACTIQUE (6)</button>
-            </div>
+            <div class="ops-clean-grid" id="ops-gallery-grid"></div>
           </div>
-          <div class="ops-gallery-grid" id="ops-gallery-grid"></div>
-          <div class="ops-detail-footer" id="ops-detail-footer"></div>
+
+          <aside class="ops-dossier" id="ops-detail-footer"></aside>
         </div>
       </section>
 
       <!-- TAB 4: MULTIJOUEUR EN LIGNE P2P -->
       <section class="tab-panel" id="tab-online">
-        <div class="full-glass-pane online-hub-grid">
-          <div class="online-col">
-            <h2>SALON MULTIJOUEUR EN LIGNE (P2P WEBRTC)</h2>
-            <p class="modal-sub">ZÉRO SERVEUR · CROSS-PLAY WINDOWS .EXE &amp; NAVIGATEUR WEB</p>
+        <div class="hub-sheet online-layout">
+          <div class="online-pane-left">
+            <div class="sheet-head compact">
+              <div>
+                <h2>Multijoueur en ligne</h2>
+                <p class="sheet-sub">Connexion directe P2P WebRTC · cross-play .exe et navigateur</p>
+              </div>
+            </div>
 
-            <div class="online-grid">
-              <div class="setting-row">
-                <span>Votre Pseudo / Indicatif</span>
-                <input type="text" id="net-player-name" class="text-inp" maxlength="16" value="ALPHA-1" />
+            <div class="online-stack">
+              <div class="field-row">
+                <label for="net-player-name">Indicatif / Pseudo</label>
+                <input type="text" id="net-player-name" class="sleek-input" maxlength="16" value="ALPHA-1" />
               </div>
 
-              <div class="online-actions">
-                <button class="btn-primary-cta" id="btn-net-host">CRÉER UN SALON (HÔTE)</button>
-                <div class="join-row">
-                  <input type="text" id="net-join-code" class="text-inp" placeholder="CODE EX: BZ-4829" maxlength="10" />
-                  <button class="btn-secondary" id="btn-net-join">REJOINDRE</button>
-                </div>
+              <div class="online-btn-row">
+                <button class="btn-deploy-main full" id="btn-net-host">Créer un salon</button>
               </div>
 
-              <div class="online-status-box">
-                <div id="net-status">HORS-LIGNE (SOLO / BOTS)</div>
+              <div class="join-inline">
+                <input type="text" id="net-join-code" class="sleek-input" placeholder="Code salon (ex : BZ-4829)" maxlength="10" />
+                <button class="btn-subtle" id="btn-net-join">Rejoindre</button>
+              </div>
+
+              <div class="net-status-card">
+                <div id="net-status">Hors-ligne (Solo / Bots)</div>
                 <div id="net-room-row" class="hidden">
-                  CODE : <b id="net-room-code">BZ-0000</b>
-                  <button class="mini-copy-btn" id="btn-copy-code">COPIER</button>
+                  <span class="room-code-pill" id="net-room-code">BZ-0000</span>
+                  <button class="ghost-btn" id="btn-copy-code">Copier</button>
                 </div>
               </div>
 
-              <div class="setting-row">
-                <span>Compléter les équipes avec des Bots IA</span>
+              <div class="setting-line">
+                <span>Compléter les équipes avec des bots IA</span>
                 <input type="checkbox" id="net-fill-bots" checked />
               </div>
 
-              <div class="setting-row">
-                <span>Changer d'équipe dans le salon</span>
-                <div class="seg-group sm" id="net-team-switch">
-                  <button class="seg active" data-t="alpha">ALPHA</button>
-                  <button class="seg" data-t="bravo">BRAVO</button>
+              <div class="setting-line">
+                <span>Mon équipe</span>
+                <div class="seg-clean" id="net-team-switch">
+                  <button class="seg active" data-t="alpha">Alpha</button>
+                  <button class="seg" data-t="bravo">Bravo</button>
                 </div>
               </div>
 
-              <div class="modal-footer row-btns">
-                <button class="btn-primary-cta hidden" id="btn-net-start">LANCER LA PARTIE EN LIGNE</button>
-                <button class="btn-danger hidden" id="btn-net-leave">QUITTER LE SALON</button>
+              <div class="online-launch-row">
+                <button class="btn-deploy-main full hidden" id="btn-net-start">Lancer la partie</button>
+                <button class="btn-danger-clean hidden" id="btn-net-leave">Quitter le salon</button>
               </div>
             </div>
           </div>
 
-          <div class="online-col">
-            <div class="lobby-players-box">
-              <label>JOUEURS CONNECTÉS DANS LE SALON</label>
-              <div id="net-players-list" class="lobby-list tall">Aucun salon actif. Créez un salon ou saisissez un code BZ-XXXX.</div>
+          <div class="online-pane-right">
+            <div class="sub-card">
+              <div class="sub-card-lbl">Joueurs dans le salon</div>
+              <div id="net-players-list" class="lobby-list-clean">Aucun salon actif. Créez un salon ou saisissez un code BZ-XXXX.</div>
             </div>
 
-            <div class="lobby-chat-box">
-              <label>CHAT RADIO DU SALON</label>
-              <div id="lobby-chat-log" class="lobby-chat-log"></div>
-              <div class="join-row">
-                <input type="text" id="lobby-chat-input" class="text-inp sm" placeholder="Message au salon..." maxlength="100" />
-                <button class="btn-secondary sm" id="btn-lobby-chat-send">ENVOYER</button>
+            <div class="sub-card chat-sub-card">
+              <div class="sub-card-lbl">Chat radio</div>
+              <div id="lobby-chat-log" class="lobby-chat-clean"></div>
+              <div class="join-inline">
+                <input type="text" id="lobby-chat-input" class="sleek-input" placeholder="Écrire un message..." maxlength="100" />
+                <button class="btn-subtle" id="btn-lobby-chat-send">Envoyer</button>
               </div>
             </div>
           </div>
@@ -459,88 +478,103 @@
 
       <!-- TAB 5: CARRIÈRE & PROFIL -->
       <section class="tab-panel" id="tab-career">
-        <div class="full-glass-pane">
-          <div class="career-hero">
-            <div class="career-badge" id="career-lvl-badge">1</div>
-            <div class="career-meta">
-              <div class="career-rank" id="career-rank-title">RECRUE</div>
-              <div class="career-xp-sub" id="career-xp-text">0 / 1000 XP</div>
-              <div class="career-xp-track"><div class="career-xp-fill" id="career-xp-fill"></div></div>
+        <div class="hub-sheet career-layout">
+          <div class="career-top-row">
+            <div class="career-rank-block">
+              <div class="career-level-pill" id="career-lvl-badge">Niv. 1</div>
+              <div>
+                <h2 id="career-rank-title">Recrue</h2>
+                <p class="sheet-sub" id="career-xp-text">0 XP · 800 XP avant le niveau 2</p>
+              </div>
             </div>
-            <button class="btn-danger sm" id="btn-reset-profile">RÉINITIALISER STATS</button>
+            <button class="btn-danger-clean" id="btn-reset-profile">Réinitialiser</button>
           </div>
-          <div class="career-kpi-grid" id="career-kpi-grid"></div>
-        </div>
-      </section>
 
-      <!-- TAB 6: PARAMÈTRES -->
-      <section class="tab-panel" id="tab-settings">
-        <div class="full-glass-pane settings-pane-inner">
-          <h2>PARAMÈTRES MOTEUR &amp; CONTRÔLES</h2>
-          <div class="settings-list">
-            <div class="setting-row">
-              <span>Sensibilité Souris</span>
-              <div class="ctrl"><input type="range" id="cfg-sens" min="0.2" max="2.5" step="0.05" /><b id="val-sens">1.00</b></div>
-            </div>
-            <div class="setting-row">
-              <span>Sensibilité Visée (ADS)</span>
-              <div class="ctrl"><input type="range" id="cfg-ads" min="0.2" max="1.2" step="0.05" /><b id="val-ads">0.60</b></div>
-            </div>
-            <div class="setting-row">
-              <span>Champ de vision (FOV)</span>
-              <div class="ctrl"><input type="range" id="cfg-fov" min="70" max="105" step="1" /><b id="val-fov">84°</b></div>
-            </div>
-            <div class="setting-row">
-              <span>Volume Audio 3D</span>
-              <div class="ctrl"><input type="range" id="cfg-vol" min="0" max="1" step="0.05" /><b id="val-vol">80%</b></div>
-            </div>
-            <div class="setting-row">
-              <span>Qualité Graphique (RTX / Post-FX)</span>
-              <div class="seg-group sm" id="cfg-qual">
-                <button class="seg" data-v="0">PERF</button>
-                <button class="seg" data-v="1">ÉLEVÉ</button>
-                <button class="seg active" data-v="2">ULTRA</button>
-              </div>
-            </div>
-            <div class="setting-row">
-              <span>Couleur du Réticule</span>
-              <div class="xhair-swatches" id="cfg-xhair-color"></div>
-            </div>
-            <div class="setting-row">
-              <span>Disposition Clavier</span>
-              <div class="seg-group sm" id="cfg-kb">
-                <button class="seg active" data-v="1">AZERTY</button>
-                <button class="seg" data-v="0">QWERTY</button>
-              </div>
-            </div>
-            <div class="setting-row">
-              <span>Visée maintenue (sinon bascule)</span>
-              <input type="checkbox" id="cfg-hold-ads" />
-            </div>
-            <div class="setting-row">
-              <span>Inverser l'axe vertical</span>
-              <input type="checkbox" id="cfg-inv-y" />
-            </div>
-            <div class="setting-row">
-              <span>Afficher FPS &amp; Ping</span>
-              <input type="checkbox" id="cfg-fps" />
-            </div>
-          </div>
+          <div class="xp-bar-clean"><div class="xp-bar-fill" id="career-xp-fill"></div></div>
+
+          <div class="kpi-strip-clean" id="career-kpi-primary"></div>
+          <div class="kpi-strip-secondary" id="career-kpi-secondary"></div>
         </div>
       </section>
     </main>
   </div>
 
+  <!-- SETTINGS MODAL (ACCESSIBLE FROM HUB ⚙ AND PAUSE MENU) -->
+  <div id="settings-modal" class="screen modal hidden">
+    <div class="modal-card wide clean-modal">
+      <div class="modal-head-row">
+        <div>
+          <h2>Paramètres</h2>
+          <p class="sheet-sub">Audio, sensibilité, graphismes et réticule</p>
+        </div>
+        <button class="icon-btn" id="btn-settings-close" aria-label="Fermer">✕</button>
+      </div>
+      <div class="settings-list">
+        <div class="setting-row">
+          <span>Sensibilité souris</span>
+          <div class="ctrl"><input type="range" id="cfg-sens" min="0.2" max="2.5" step="0.05" /><b id="val-sens">1.00</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Sensibilité visée (ADS)</span>
+          <div class="ctrl"><input type="range" id="cfg-ads" min="0.2" max="1.2" step="0.05" /><b id="val-ads">0.60</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Champ de vision (FOV)</span>
+          <div class="ctrl"><input type="range" id="cfg-fov" min="70" max="105" step="1" /><b id="val-fov">84°</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Volume audio 3D</span>
+          <div class="ctrl"><input type="range" id="cfg-vol" min="0" max="1" step="0.05" /><b id="val-vol">80%</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Qualité graphique</span>
+          <div class="seg-clean" id="cfg-qual">
+            <button class="seg" data-v="0">Perf</button>
+            <button class="seg" data-v="1">Élevé</button>
+            <button class="seg active" data-v="2">Ultra</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>Couleur du réticule</span>
+          <div class="camo-dots" id="cfg-xhair-color"></div>
+        </div>
+        <div class="setting-row">
+          <span>Clavier</span>
+          <div class="seg-clean" id="cfg-kb">
+            <button class="seg active" data-v="1">AZERTY</button>
+            <button class="seg" data-v="0">QWERTY</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>Visée maintenue (sinon bascule)</span>
+          <input type="checkbox" id="cfg-hold-ads" />
+        </div>
+        <div class="setting-row">
+          <span>Inverser l'axe vertical</span>
+          <input type="checkbox" id="cfg-inv-y" />
+        </div>
+        <div class="setting-row">
+          <span>Afficher FPS &amp; Ping</span>
+          <input type="checkbox" id="cfg-fps" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-deploy-main full" id="btn-settings-save">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PAUSE MENU -->
   <div id="pause-menu" class="screen modal hidden">
-    <div class="modal-card">
-      <h2>PAUSE TACTIQUE</h2>
-      <p class="modal-sub" id="pause-sub">PARTIE EN COURS</p>
+    <div class="modal-card clean-modal">
+      <h2>Pause</h2>
+      <p class="sheet-sub" id="pause-sub">Partie en cours</p>
       <div class="modal-actions-col">
-        <button class="btn-primary-cta" id="btn-resume">REPRENDRE LA PARTIE</button>
-        <button class="btn-secondary" id="btn-pause-controls">CONTRÔLES</button>
-        <button class="btn-secondary" id="btn-restart">RECOMMENCER</button>
-        <button class="btn-danger" id="btn-quit-menu">RETOUR AU HUB PRINCIPAL</button>
+        <button class="btn-deploy-main full" id="btn-resume">Reprendre</button>
+        <button class="btn-subtle full" id="btn-pause-settings">Paramètres</button>
+        <button class="btn-subtle full" id="btn-pause-controls">Contrôles</button>
+        <button class="btn-subtle full" id="btn-restart">Recommencer</button>
+        <button class="btn-danger-clean full" id="btn-quit-menu">Retour au menu principal</button>
       </div>
     </div>
   </div>

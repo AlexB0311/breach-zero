@@ -118,6 +118,7 @@ export class GameRenderer {
   private container: HTMLElement;
   private pmremGenerator: THREE.PMREMGenerator;
   private hdris = new Map<string, LoadedHdri>();
+  private alpineSkyTex: THREE.CanvasTexture | null = null;
 
   constructor(container: HTMLElement, fov = 84, quality: GraphicsQuality = 2) {
     this.container = container;
@@ -158,7 +159,11 @@ export class GameRenderer {
       if (dbg) {
         const raw = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
         if (typeof raw === 'string') {
-          this.gpuName = raw.replace(/ANGLE \(|, Direct3D11.*\)|vs_.*$/g, '').trim().slice(0, 38);
+          this.gpuName = raw
+            .replace(/ANGLE \(|, Direct3D11.*\)|vs_.*$/g, '')
+            .replace(/^(NVIDIA|AMD|Intel),\s*/i, '')
+            .trim()
+            .slice(0, 34);
         }
       }
     } catch {
@@ -172,57 +177,51 @@ export class GameRenderer {
 
     // Build isolated AAA Dark Studio Showcase Scene for live 3D rotating Gunsmith preview!
     this.armoryScene = new THREE.Scene();
-    this.armoryScene.background = new THREE.Color(0x060a12);
+    this.armoryScene.background = new THREE.Color(0x0b0e14);
 
     this.armoryGroup = new THREE.Group();
     this.armoryScene.add(this.armoryGroup);
 
     const studioWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.8, 4.8, 4.5, 32, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x070c16, roughness: 0.78, metalness: 0.35, side: THREE.BackSide })
+      new THREE.CylinderGeometry(5.5, 5.5, 5.0, 36, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x0f141d, roughness: 0.86, metalness: 0.18, side: THREE.BackSide })
     );
     studioWall.position.y = 0.8;
     this.armoryGroup.add(studioWall);
 
     const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.6, 4.6, 0.18, 36),
-      new THREE.MeshStandardMaterial({ color: 0x0c1320, roughness: 0.28, metalness: 0.75 })
+      new THREE.CylinderGeometry(5.2, 5.2, 0.18, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0c1018, roughness: 0.88, metalness: 0.14 })
     );
-    floor.position.y = -0.58;
+    floor.position.y = -0.62;
     this.armoryGroup.add(floor);
 
     const pedBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.92, 1.06, 0.12, 36),
-      new THREE.MeshStandardMaterial({ color: 0x161f2e, roughness: 0.35, metalness: 0.82 })
+      new THREE.CylinderGeometry(0.68, 0.78, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: 0x121822, roughness: 0.56, metalness: 0.38 })
     );
-    pedBase.position.y = -0.44;
+    pedBase.position.y = -0.49;
     this.armoryGroup.add(pedBase);
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.94, 1.02, 48),
-      new THREE.MeshBasicMaterial({ color: 0xf5c400, side: THREE.DoubleSide })
+      new THREE.RingGeometry(0.685, 0.702, 64),
+      new THREE.MeshBasicMaterial({ color: 0xe5a93b, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.37;
+    ring.position.y = -0.445;
     this.armoryGroup.add(ring);
 
-    const neonBar = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.05, 0.14),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-    );
-    neonBar.position.set(0, 1.15, -1.25);
-    this.armoryGroup.add(neonBar);
-
-    this.armoryScene.add(new THREE.HemisphereLight(0xaad4ff, 0x161a24, 0.85));
-    const keyL = new THREE.PointLight(0xffffff, 26, 12);
-    keyL.position.set(1.4, 1.25, 1.9);
+    // Clean studio softbox lighting (neutral white key + subtle cool rim + soft warm accent — zero muddy red!)
+    this.armoryScene.add(new THREE.HemisphereLight(0xcbd9ec, 0x181d27, 0.95));
+    const keyL = new THREE.PointLight(0xf8fbff, 28, 14);
+    keyL.position.set(1.6, 1.5, 2.3);
     this.armoryScene.add(keyL);
-    const rimL = new THREE.PointLight(0xffb042, 20, 12);
-    rimL.position.set(-1.9, 0.8, -1.3);
+    const rimL = new THREE.PointLight(0xd9e8ff, 18, 14);
+    rimL.position.set(-2.1, 1.1, -1.6);
     this.armoryScene.add(rimL);
-    const coolFill = new THREE.PointLight(0x38bdf8, 15, 12);
-    coolFill.position.set(0.0, 1.1, -1.2);
-    this.armoryScene.add(coolFill);
+    const accentFill = new THREE.PointLight(0xf3d49b, 10, 12);
+    accentFill.position.set(1.8, 0.3, -1.5);
+    this.armoryScene.add(accentFill);
 
     this.armoryWeaponAnchor = new THREE.Group();
     this.armoryGroup.add(this.armoryWeaponAnchor);
@@ -315,13 +314,17 @@ export class GameRenderer {
       this.rimLight.color.setHex(0xffc988);
       this.renderer.toneMappingExposure = 1.0;
     } else if (mapId === 'alpine_chalet') {
-      setHdri('winter', 0.52, 0.72);
-      this.scene.fog = new THREE.FogExp2(0x162233, 0.0095);
+      // Crisp procedural winter twilight sky backdrop (zero blurry HDRI window artifacts!) + HDRI reflections
+      setHdri('overcast', 0.48, 0.56);
+      this.scene.background = this.getAlpineTwilightSky();
+      this.scene.backgroundBlurriness = 0;
+      this.scene.backgroundIntensity = 1.0;
+      this.scene.fog = new THREE.FogExp2(0x162233, 0.0085);
       this.hemiLight.color.setHex(0x8bb6df);
-      this.moonLight.color.setHex(0xdeeeff);
-      this.moonLight.intensity = 1.45;
-      this.rimLight.color.setHex(0xffb570);
-      this.renderer.toneMappingExposure = 0.96;
+      this.moonLight.color.setHex(0xdcebff);
+      this.moonLight.intensity = 1.4;
+      this.rimLight.color.setHex(0xf4b678);
+      this.renderer.toneMappingExposure = 0.98;
     } else if (mapId === 'metro_labs') {
       setHdri('overcast', 0.34, 0.45);
       this.scene.fog = new THREE.FogExp2(0x091217, 0.011);
@@ -340,6 +343,52 @@ export class GameRenderer {
       this.rimLight.color.setHex(0xff9c48);
       this.renderer.toneMappingExposure = 1.0;
     }
+  }
+
+  private getAlpineTwilightSky(): THREE.CanvasTexture {
+    if (this.alpineSkyTex) return this.alpineSkyTex;
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createLinearGradient(0, 0, 0, c.height);
+    g.addColorStop(0.0, '#09111d');
+    g.addColorStop(0.28, '#132238');
+    g.addColorStop(0.46, '#233954');
+    g.addColorStop(0.52, '#354d69');
+    g.addColorStop(0.62, '#1a2738');
+    g.addColorStop(1.0, '#0d1420');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Subtle soft atmospheric cloud veil near the horizon
+    for (let i = 0; i < 18; i++) {
+      const cx = (i * 97 + 60) % c.width;
+      const cy = 170 + (i % 5) * 22;
+      const rx = 140 + (i % 3) * 65;
+      const rg = ctx.createRadialGradient(cx, cy, 10, cx, cy, rx);
+      rg.addColorStop(0, 'rgba(170, 200, 232, 0.08)');
+      rg.addColorStop(1, 'rgba(170, 200, 232, 0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(cx - rx, cy - 55, rx * 2, 110);
+    }
+
+    // Subtle crisp zenith stars
+    ctx.fillStyle = 'rgba(220, 236, 255, 0.45)';
+    for (let i = 0; i < 85; i++) {
+      const sx = ((i * 233 + 17) * 19) % c.width;
+      const sy = ((i * 89 + 11) * 7) % 165;
+      const r = i % 7 === 0 ? 1.4 : 0.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    this.alpineSkyTex = tex;
+    return tex;
   }
 
   public setArmoryStudioMode(active: boolean, _mapId?: MapId): void {

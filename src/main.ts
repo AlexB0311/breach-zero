@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/hub.css';
 import * as THREE from 'three';
 import {
   CustomLoadout,
@@ -174,9 +175,9 @@ class BreachZeroApp {
       this.renderer.armoryWeaponAnchor.remove(this.renderer.armoryWeaponAnchor.children[0]);
     }
     const { root } = buildDetailedWeaponMesh(spec, this.mats, false);
-    root.scale.setScalar(1.38);
+    root.scale.setScalar(1.08);
     root.rotation.y = Math.PI * 0.5;
-    root.position.set(0.14, 0.14, 0);
+    root.position.set(0.16, 0.08, 0);
     this.renderer.armoryWeaponAnchor.add(root);
   }
 
@@ -711,7 +712,9 @@ class BreachZeroApp {
 
     // Mouse-drag rotation for the 3D Armory Gunsmith studio!
     window.addEventListener('mousedown', (e) => {
-      if (this.state === 'menu' && this.armoryActive && e.clientX > 470 && e.clientY > 58) {
+      const target = e.target as HTMLElement | null;
+      const inPanel = target?.closest('.armory-panel, .armory-stats-card, #hub-topbar');
+      if (this.state === 'menu' && this.armoryActive && !inPanel && e.clientX > 420 && e.clientY > 58) {
         this.armoryDragging = true;
         this.armoryLastX = e.clientX;
       }
@@ -1350,14 +1353,14 @@ class BreachZeroApp {
 
     if (this.state === 'menu') {
       if (this.armoryActive) {
-        if (!this.armoryDragging) this.armoryRotY += dt * 0.45;
+        if (!this.armoryDragging) this.armoryRotY += dt * 0.42;
         this.renderer.armoryWeaponAnchor.rotation.y = this.armoryRotY;
-        this.renderer.armoryWeaponAnchor.position.y = 0.025 * Math.sin(nowSec * 2.0);
-        // Frame rotating weapon cleanly in center-right open studio space (local Y=0 in armoryScene!)
-        this.renderer.camera.position.set(-0.32, 0.34, 1.18);
-        this.renderer.camera.lookAt(-0.18, 0.08, 0);
-        if (Math.abs(this.renderer.camera.fov - 42) > 0.2) {
-          this.renderer.camera.fov = 42;
+        this.renderer.armoryWeaponAnchor.position.y = 0.02 * Math.sin(nowSec * 2.0);
+        // Wide studio framing so 100% of stock -> suppressor sits cleanly in the open right 68%!
+        this.renderer.camera.position.set(-0.28, 0.24, 1.66);
+        this.renderer.camera.lookAt(-0.18, 0.04, 0);
+        if (Math.abs(this.renderer.camera.fov - 40) > 0.2) {
+          this.renderer.camera.fov = 40;
           this.renderer.camera.updateProjectionMatrix();
         }
       } else {

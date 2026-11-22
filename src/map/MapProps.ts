@@ -539,13 +539,27 @@ export class MapContext {
       positions[i * 3 + 2] = z;
     }
 
+    // Soft circular radial snowflake texture (eliminates harsh white square pixels!)
+    const sfCanvas = document.createElement('canvas');
+    sfCanvas.width = 32;
+    sfCanvas.height = 32;
+    const sctx = sfCanvas.getContext('2d')!;
+    const grad = sctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(240, 248, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(220, 236, 252, 0.55)');
+    grad.addColorStop(1, 'rgba(220, 236, 252, 0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 32, 32);
+    const sfTex = new THREE.CanvasTexture(sfCanvas);
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
-      color: 0xf1f7ff,
-      size: 0.14,
+      color: 0xeef6ff,
+      map: sfTex,
+      size: 0.22,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.62,
       depthWrite: false
     });
     this.snowPoints = new THREE.Points(geo, mat);
