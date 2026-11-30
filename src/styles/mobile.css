@@ -632,8 +632,8 @@ body.touch-active #context-prompt {
 
   .map-strip {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
   }
 
   .map-tile {

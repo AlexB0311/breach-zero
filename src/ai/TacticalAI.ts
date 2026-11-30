@@ -189,6 +189,7 @@ export class TacticalAI {
       }
 
       if (!bot.alive) {
+        bot.updateVisuals(dt, 0);
         if (allowRespawn) {
           bot.respawnTimer -= dt;
           if (bot.respawnTimer <= 0) {

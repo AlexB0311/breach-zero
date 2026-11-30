@@ -111,7 +111,8 @@ export class MaterialLibrary {
   };
 
   async init(maxAnisotropy: number, onProgress?: (p: number) => void): Promise<void> {
-    this.maxAniso = Math.min(maxAnisotropy, 16);
+    const isTouch = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+    this.maxAniso = isTouch ? Math.min(maxAnisotropy, 2) : Math.min(maxAnisotropy, 8);
 
     let manifest: { textures?: Record<string, Record<string, string>> } = {};
     try {

@@ -156,14 +156,14 @@ export class GameRenderer {
     this.camera = new THREE.PerspectiveCamera(
       fov,
       window.innerWidth / window.innerHeight,
-      0.04,
-      240
+      0.05,
+      160
     );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isMobile || quality > 0,
+      antialias: !this.isMobile,
       powerPreference: 'high-performance',
       stencil: false
     });
@@ -171,8 +171,9 @@ export class GameRenderer {
     this.renderer.setPixelRatio(this.getTargetPixelRatio(quality));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
-    this.renderer.shadowMap.enabled = quality > 0;
+    this.renderer.toneMappingExposure = 1.04;
+    const shadowsEnabled = this.isMobile ? quality === 2 : quality > 0;
+    this.renderer.shadowMap.enabled = shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.container.innerHTML = '';
@@ -302,9 +303,9 @@ export class GameRenderer {
     this.hemiLight = new THREE.HemisphereLight(0x7ca0d0, 0x22201e, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.moonLight = new THREE.DirectionalLight(0xbed8fa, 1.32);
+    this.moonLight = new THREE.DirectionalLight(0xbed8fa, 1.35);
     this.moonLight.position.set(28, 46, 24);
-    this.moonLight.castShadow = this.quality > 0;
+    this.moonLight.castShadow = this.isMobile ? this.quality === 2 : this.quality > 0;
     const mapSize = this.getShadowMapSize(this.quality);
     this.moonLight.shadow.mapSize.set(mapSize, mapSize);
     this.moonLight.shadow.camera.near = 6;
@@ -532,8 +533,9 @@ export class GameRenderer {
   public setQuality(q: GraphicsQuality): void {
     this.quality = q;
     this.renderer.setPixelRatio(this.getTargetPixelRatio(q));
-    this.renderer.shadowMap.enabled = q > 0;
-    this.moonLight.castShadow = q > 0;
+    const shadowsEnabled = this.isMobile ? q === 2 : q > 0;
+    this.renderer.shadowMap.enabled = shadowsEnabled;
+    this.moonLight.castShadow = shadowsEnabled;
     const sz = this.getShadowMapSize(q);
     if (this.moonLight.shadow.mapSize.x !== sz) {
       this.moonLight.shadow.mapSize.set(sz, sz);

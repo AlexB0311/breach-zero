@@ -230,7 +230,7 @@ export class MenuUI {
     }
 
     // Command Hub Tab Switching with L1 / R1!
-    const tabs: HubTab[] = ['play', 'armory', 'operators', 'online', 'career'];
+    const tabs: HubTab[] = ['play', 'armory', 'career'];
     if (g.menuPrevTab || g.menuNextTab) {
       const idx = tabs.indexOf(this.activeTab);
       const next = (idx + (g.menuNextTab ? 1 : -1) + tabs.length) % tabs.length;
@@ -254,7 +254,7 @@ export class MenuUI {
         }
       }
       if (g.menuNavY !== 0) {
-        const modes: GameMode[] = ['domination', 'hardpoint', 'bomb', 'ctf', 'tdm', 'gungame'];
+        const modes: GameMode[] = ['tdm', 'domination', 'gungame'];
         const idx = modes.indexOf(this.config.mode);
         const nextMode = modes[(idx + g.menuNavY + modes.length) % modes.length];
         this.config.mode = nextMode;

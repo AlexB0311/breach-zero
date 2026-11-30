@@ -24,37 +24,25 @@ export const MAPS: MapMeta[] = [
     id: 'horizon_outpost',
     name: 'HORIZON OUTPOST',
     subtitle: 'Base 108m · Héliport, Hangar 2 étages, Tour Sniper & Caserne',
-    tag: 'NEW · GRANDE CARTE'
+    tag: 'GRANDE CARTE'
   },
   {
     id: 'alpine_chalet',
     name: 'ALPINE CHALET',
     subtitle: '3 étages · Cheminée, Cave à vin, Neige alpine',
-    tag: 'R6 CHALET'
+    tag: 'CHALET'
   },
   {
     id: 'metro_labs',
     name: 'METRO // LABS',
     subtitle: 'Rames de métro traversables, Labo Bio-Confinement',
-    tag: 'LABS CQB'
-  },
-  {
-    id: 'villa_kilo',
-    name: 'VILLA KILO',
-    subtitle: '3 étages · Garage, Salon, Ops · Pluie crépusculaire',
-    tag: 'R6 HOUSE'
-  },
-  {
-    id: 'citadel_bank',
-    name: 'CITADEL BANK',
-    subtitle: 'Grand Atrium marbre, Mezzanine vitrée, Coffre-fort or',
-    tag: 'R6 BANK'
+    tag: 'MÉTRO CQB'
   },
   {
     id: 'port_kraken',
     name: 'PORT KRAKEN',
     subtitle: 'Conteneurs, Passerelle aérienne, Tour Dispatch',
-    tag: 'CARGO CQB'
+    tag: 'PORT CARGO'
   }
 ];
 
