@@ -275,10 +275,16 @@ export class DestructionSystem {
     height: number,
     axis: 'x' | 'z',
     isGarage = false,
-    portalId?: string
+    portalId?: string,
+    hasDroneGap = true
   ): Barricade {
+    // R6 Siege tactical drone clearance slot under every floor-level door/garage barricade (0.34m)!
+    // Players (1.2m crouched / 1.8m standing) remain blocked, while recon drones roll right underneath!
+    const gap = hasDroneGap ? 0.34 : 0;
+    const effBaseY = baseY + gap;
+    const effHeight = Math.max(0.6, height - gap);
     const plankCount = isGarage ? 6 : 5;
-    const plankH = height / plankCount;
+    const plankH = effHeight / plankCount;
     const thickness = isGarage ? 0.24 : 0.14;
     const mat = isGarage
       ? this.mats.getPBR('garage_metal', 2, 0.5, { color: 0x5c6672, metalness: 0.72, roughness: 0.45 })
@@ -290,19 +296,19 @@ export class DestructionSystem {
       planks: [],
       colliderId: this.physics.addStaticBox(
         cx,
-        baseY + height * 0.5,
+        effBaseY + effHeight * 0.5,
         cz,
         axis === 'x' ? width : thickness,
-        height,
+        effHeight,
         axis === 'z' ? width : thickness
       ),
       isGarage,
-      center: new THREE.Vector3(cx, baseY + height * 0.5, cz),
+      center: new THREE.Vector3(cx, effBaseY + effHeight * 0.5, cz),
       broken: false
     };
 
     for (let i = 0; i < plankCount; i++) {
-      const py = baseY + (i + 0.5) * plankH;
+      const py = effBaseY + (i + 0.5) * plankH;
       const w = axis === 'x' ? width - 0.04 : thickness;
       const d = axis === 'z' ? width - 0.04 : thickness;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, plankH - 0.045, d), mat);

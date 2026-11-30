@@ -32,10 +32,10 @@ export function buildVillaKilo(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   ctx.addPBRBox(-34, 2.2, 0, 0.8, 4.4, 68, 'stone_tile', 4.0, 'concrete');
   ctx.addPBRBox(34, 2.2, 0, 0.8, 4.4, 68, 'stone_tile', 4.0, 'concrete');
 
-  // Front Porch with Columns & Overhang
+  // Front Porch with Cylindrical Stone Columns & Overhang
   ctx.addPBRBox(0, -0.04, 11.8, 6.4, 0.24, 3.4, 'stone_tile', 2.4, 'concrete');
-  ctx.addPBRBox(-2.8, 1.7, 13.1, 0.38, 3.4, 0.38, 'brick', 2.0, 'concrete');
-  ctx.addPBRBox(2.8, 1.7, 13.1, 0.38, 3.4, 0.38, 'brick', 2.0, 'concrete');
+  ctx.addColumn(-2.8, 0.0, 13.1, 0.24, 3.45, 'stone_tile', 'concrete');
+  ctx.addColumn(2.8, 0.0, 13.1, 0.24, 3.45, 'stone_tile', 'concrete');
   ctx.addPBRBox(0, 3.48, 11.8, 6.6, 0.28, 3.5, 'roof', 2.5, 'concrete');
 
   // Volumetric Floodlight Towers
@@ -172,40 +172,41 @@ export function buildVillaKilo(ctx: MapContext, nav: NavGraph): MapBuildOutput {
     ctx.addStaticBox(4.5, 7.18, zBeam, 8.8, 0.24, 0.28, ctx.mats.special.darkFurniture, 'wood', false, false);
   }
 
-  // --- 6. STAIRCASES & GARAGE RAMP ---
-  ctx.addStaircase(-10.85, 0.0, 5.2, 3.0, 3.8, -2.2, 16, 'wood');
-  ctx.addStaircase(10.85, -3.8, -5.6, 3.0, 3.8, 1.8, 16, 'concrete');
-  ctx.addStaircase(10.85, 0.0, 9.0, 3.0, 3.8, 2.2, 16, 'wood');
-  ctx.addStaircase(-3.2, -3.8, -10.2, 5.4, 3.8, -20.0, 22, 'concrete');
+  // --- 6. STAIRCASES & WATERTIGHT GARAGE RAMP ---
+  ctx.addStaircase(-10.85, 0.0, 5.5, 3.4, 3.8, -2.6, 17, 'wood');
+  ctx.addStaircase(10.85, -3.8, -6.0, 3.4, 3.8, 2.2, 17, 'concrete');
+  ctx.addStaircase(10.85, 0.0, 9.4, 3.4, 3.8, 1.8, 17, 'wood');
+  ctx.addStaircase(-3.2, -3.8, -10.0, 5.6, 3.8, -20.2, 22, 'concrete');
 
-  // --- 7. DETAILED PROPS & COVER ---
+  // --- 7. DETAILED PROPS & SCULPTED COVER ---
   ctx.addArmoredVan(-11.5, 0, 19.5, 0.15);
   ctx.addArmoredVan(11.5, 0, -21.0, Math.PI - 0.12);
 
-  const barriers: [number, number, number, number][] = [
-    [3.5, 17.5, 3.4, 0.7],
-    [9.5, 20.0, 3.2, 0.7],
-    [-5.5, 21.5, 3.4, 0.7],
-    [4.5, -18.5, 3.6, 0.7],
-    [-11.5, -18.0, 3.4, 0.7],
-    [-21.0, 4.0, 0.7, 3.8],
-    [-20.5, -6.5, 0.7, 3.6],
-    [21.0, 3.5, 0.7, 3.8],
-    [20.5, -6.0, 0.7, 3.6]
-  ];
-  for (const [bx, bz, bw, bd] of barriers) {
-    ctx.addPBRBox(bx, 0.55, bz, bw, 1.1, bd, 'concrete', 2.2, 'concrete');
+  for (const [bx, bz, len, axis] of [
+    [3.5, 17.5, 3.4, 'x'],
+    [9.5, 20.0, 3.2, 'x'],
+    [-5.5, 21.5, 3.4, 'x'],
+    [4.5, -18.5, 3.6, 'x'],
+    [-11.5, -18.0, 3.4, 'x'],
+    [-21.0, 4.0, 3.8, 'z'],
+    [-20.5, -6.5, 3.6, 'z'],
+    [21.0, 3.5, 3.8, 'z'],
+    [20.5, -6.0, 3.6, 'z']
+  ] as [number, number, number, 'x' | 'z'][]) {
+    ctx.addJerseyBarrier(bx, 0, bz, len, axis);
   }
 
-  ctx.addStaticBox(13.5, 0.7, 15.5, 2.0, 1.4, 1.6, ctx.mats.special.tacticalCrate, 'metal');
-  ctx.addStaticBox(-17.5, 0.7, -14.5, 2.0, 1.4, 1.8, ctx.mats.special.tacticalCrate, 'metal');
+  ctx.addTacticalCrate(13.5, 0, 15.5, 2.0, 1.4, 1.6);
+  ctx.addTacticalCrate(-17.5, 0, -14.5, 2.0, 1.4, 1.8);
+  ctx.addOrganicBoulder(-24.0, 0, 17.5, 1.7, false);
+  ctx.addOrganicBoulder(24.5, 0, -16.5, 1.8, false);
 
   // Basement props
   ctx.addArmoredVan(-9.2, bY, -4.2, 0);
   ctx.addStaticBox(-8.5, bY + 0.55, 5.5, 3.6, 1.1, 1.2, ctx.mats.special.darkFurniture, 'wood');
-  ctx.addStaticBox(-2.2, bY + 0.6, 6.2, 1.8, 1.2, 1.8, ctx.mats.special.tacticalCrate, 'metal');
-  ctx.addStaticBox(5.5, bY + 0.65, -1.0, 2.2, 1.3, 1.5, ctx.mats.special.tacticalCrate, 'metal');
-  ctx.addPBRBox(-5.5, -1.9, -1.0, 0.65, 3.8, 0.65, 'concrete', 2.0, 'concrete');
+  ctx.addTacticalCrate(-2.2, bY, 6.2, 1.8, 1.2, 1.8);
+  ctx.addTacticalCrate(5.5, bY, -1.0, 2.2, 1.3, 1.5);
+  ctx.addColumn(-5.5, bY, -1.0, 0.34, 3.8, 'concrete', 'concrete');
 
   // Living Room & Kitchen props
   ctx.addSofa(-7.2, 0, 2.2, 0);

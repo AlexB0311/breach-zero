@@ -60,13 +60,14 @@ export function buildPortKraken(ctx: MapContext, nav: NavGraph): MapBuildOutput 
   ctx.destruction.addDestructibleLight('lt_pk_wh1', -14, 3.55, -5.5, 0xffd796, 10.5, 16, 1.8);
   ctx.destruction.addDestructibleLight('lt_pk_wh2', -14, 3.55, 5.5, 0xcbe8ff, 10.5, 16, 1.8);
 
-  // 2nd Floor Dispatch Control Room (Y = 3.8) with cutout for stairs (Z[2.5..10.5], X[-19.5..-16.2]) & Hatch (-12.5, -5.5)
+  // 2nd Floor Dispatch Control Room (Y = 3.8) — Fixed V4: flush Hatch (-13.5, -5.5) cutout, 0 Z-fighting, flush stair landing!
   const f1 = 3.8;
-  ctx.addPBRBox(-12.0, f1 - 0.15, 6.0, 8.2, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
-  ctx.addPBRBox(-17.8, f1 - 0.15, -6.0, 4.4, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
-  ctx.addPBRBox(-9.7, f1 - 0.15, -6.0, 3.4, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
-  ctx.addPBRBox(-13.5, f1 - 0.15, -9.3, 4.2, 0.3, 5.4, 'metal', 2.5, 'metal', { castShadow: false });
-  ctx.addPBRBox(-13.5, f1 - 0.15, -2.0, 4.2, 0.3, 4.8, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-12.0, f1 - 0.15, 6.0, 8.0, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-18.0, f1 - 0.15, 1.45, 4.0, 0.3, 2.9, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-17.3, f1 - 0.15, -6.0, 5.4, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-10.2, f1 - 0.15, -6.0, 4.4, 0.3, 12.0, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-13.5, f1 - 0.15, -9.3, 2.2, 0.3, 5.4, 'metal', 2.5, 'metal', { castShadow: false });
+  ctx.addPBRBox(-13.5, f1 - 0.15, -2.2, 2.2, 0.3, 4.4, 'metal', 2.5, 'metal', { castShadow: false });
   ctx.destruction.addFloorHatch('hatch_pk_ctrl', -13.5, f1 - 0.15, -5.5, 2.15, 2.15, 'pk_hatch');
 
   // Control Room walls with panoramic shattering glass overlooking the whole Cargo Yard!
@@ -131,7 +132,7 @@ export function buildPortKraken(ctx: MapContext, nav: NavGraph): MapBuildOutput 
     [14.5, -5.0],
     [-14.0, 5.5]
   ]) {
-    ctx.addStaticBox(cx, 0.65, cz, 2.2, 1.3, 1.6, ctx.mats.special.tacticalCrate, 'metal');
+    ctx.addTacticalCrate(cx, 0, cz, 2.2, 1.3, 1.6);
   }
 
   // Harbor Cranes & Rain Streaks!

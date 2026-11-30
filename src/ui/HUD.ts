@@ -7,6 +7,7 @@ import {
   DominationZone,
   GameConfig,
   HardpointSpot,
+  InputMode,
   KillFeedItem,
   PingMarker,
   Team
@@ -50,6 +51,8 @@ export interface HudUpdateContext {
   fpsValue: number;
   onlinePingMs: number;
   isOnline: boolean;
+  inputMode: InputMode;
+  controllerLabel?: string;
 }
 
 export class HUD {
@@ -147,7 +150,10 @@ export class HUD {
   private hitmarkerTimer = 0;
   private lastKillfeedHash = '';
   private lastCrosshairColor = '';
+  private lastInputMode: InputMode | '' = '';
   private projVec = new THREE.Vector3();
+  private elDroneHint = document.getElementById('drone-controls-hint');
+  private elSpecKey = document.getElementById('spec-next-key');
 
   public show(visible: boolean): void {
     this.elHud.classList.toggle('hidden', !visible);
@@ -289,8 +295,47 @@ export class HUD {
       camera,
       fpsValue,
       onlinePingMs,
-      isOnline
+      isOnline,
+      inputMode,
+      controllerLabel
     } = c;
+
+    // Dynamically update button glyphs when switching between Keyboard/Mouse, DualShock & Mobile Touch!
+    if (inputMode !== this.lastInputMode) {
+      this.lastInputMode = inputMode;
+      const setKbd = (id: string, val: string) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      if (inputMode === 'gamepad') {
+        setKbd('kbd-slot-p', '△');
+        setKbd('kbd-slot-s', '△');
+        setKbd('kbd-slot-g', 'R1');
+        setKbd('kbd-slot-t', 'L1');
+        setKbd('kbd-slot-r', '□');
+        setKbd('kbd-slot-d', '→');
+        if (this.elSpecKey) this.elSpecKey.textContent = '✕';
+        if (this.elDroneHint) {
+          this.elDroneHint.textContent = 'R2 : SONAR · ✕ : SAUT · → : QUITTER DRONE · ↓ : PASSER PRÉPA';
+        }
+      } else if (inputMode === 'touch') {
+        if (this.elSpecKey) this.elSpecKey.textContent = 'TOUCHER';
+        if (this.elDroneHint) {
+          this.elDroneHint.textContent = 'SONAR : TIR · SAUT : BOUTON SAUT · DRONE : QUITTER';
+        }
+      } else {
+        setKbd('kbd-slot-p', '1');
+        setKbd('kbd-slot-s', '2');
+        setKbd('kbd-slot-g', 'G');
+        setKbd('kbd-slot-t', '4');
+        setKbd('kbd-slot-r', 'F');
+        setKbd('kbd-slot-d', 'X');
+        if (this.elSpecKey) this.elSpecKey.textContent = 'ESPACE';
+        if (this.elDroneHint) {
+          this.elDroneHint.textContent = 'CLIC GAUCHE : SONAR · ESPACE : SAUT · X : QUITTER DRONE · F5 : PASSER PRÉPA';
+        }
+      }
+    }
 
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
@@ -427,7 +472,8 @@ export class HUD {
     this.elOpHex.textContent = player.operator.icon;
     this.elOpHex.style.background = player.operator.color;
     this.elOpName.textContent = `${player.operator.codename}`;
-    this.elStance.textContent = player.crouched ? 'ACCROUPI' : player.sprinting ? 'SPRINT' : 'DEBOUT';
+    this.elStance.textContent =
+      player.slideTimer > 0 ? 'GLISSADE' : player.crouched ? 'ACCROUPI' : player.sprinting ? 'SPRINT' : 'DEBOUT';
     this.elLean.classList.toggle('hidden', Math.abs(player.leanCurrent) < 0.25);
     this.elLean.textContent = player.leanCurrent < 0 ? 'PENCHÉ G' : 'PENCHÉ D';
     this.elLight.classList.toggle('hidden', !flashlightOn);
@@ -479,24 +525,27 @@ export class HUD {
     this.elSpecBar.classList.toggle('hidden', !spectatingName);
     if (spectatingName) this.elSpecName.textContent = spectatingName;
 
+    const kAct = inputMode === 'gamepad' ? '□' : 'F';
+    const kRel = inputMode === 'gamepad' ? '□' : 'R';
+    const kMove = inputMode === 'gamepad' ? 'L' : 'Z/S';
     if (bombActionPrompt) {
       this.elPrompt.classList.remove('hidden');
-      this.elPrompt.innerHTML = `<kbd>F</kbd> ${bombActionPrompt}`;
+      this.elPrompt.innerHTML = `<kbd>${kAct}</kbd> ${bombActionPrompt}`;
     } else if (canReinforceWall && showReinf && reinforcementsLeft > 0) {
       this.elPrompt.classList.remove('hidden');
-      this.elPrompt.innerHTML = `<kbd>F</kbd> RENFORCER LE MUR EN ACIER (${reinforcementsLeft} restants)`;
+      this.elPrompt.innerHTML = `<kbd>${kAct}</kbd> RENFORCER LE MUR EN ACIER (${reinforcementsLeft} restants)`;
     } else if (player.rappelling) {
       this.elPrompt.classList.remove('hidden');
       this.elPrompt.innerHTML =
         player.rappelT > 0.72
-          ? '<kbd>F</kbd> ENTRER PAR LA FENÊTRE (1ER ÉTAGE)'
-          : '<kbd>Z/S</kbd> MONTER / DESCENDRE · <kbd>F</kbd> DÉCROCHER';
+          ? `<kbd>${kAct}</kbd> ENTRER PAR LA FENÊTRE (1ER ÉTAGE)`
+          : `<kbd>${kMove}</kbd> MONTER / DESCENDRE · <kbd>${kAct}</kbd> DÉCROCHER`;
     } else if (player.nearbyRappel && !droneActive) {
       this.elPrompt.classList.remove('hidden');
-      this.elPrompt.innerHTML = `<kbd>F</kbd> RAPPEL — ${player.nearbyRappel.label}`;
+      this.elPrompt.innerHTML = `<kbd>${kAct}</kbd> RAPPEL — ${player.nearbyRappel.label}`;
     } else if (!player.reloading && ammo.mag === 0 && ammo.reserve > 0 && player.alive) {
       this.elPrompt.classList.remove('hidden');
-      this.elPrompt.innerHTML = '<kbd>R</kbd> RECHARGER';
+      this.elPrompt.innerHTML = `<kbd>${kRel}</kbd> RECHARGER`;
     } else {
       this.elPrompt.classList.add('hidden');
     }
@@ -510,7 +559,13 @@ export class HUD {
 
     const fpsTxt = config.showFps ? `${Math.round(fpsValue)} FPS` : '';
     const netTxt = isOnline ? ` · ONLINE ${onlinePingMs > 0 ? `${onlinePingMs}ms` : 'HOST'}` : '';
-    this.elFps.textContent = `${fpsTxt}${netTxt}`;
+    const inputTxt =
+      inputMode === 'gamepad'
+        ? ` · ${controllerLabel || 'DUALSHOCK'}`
+        : inputMode === 'touch'
+        ? ' · TACTILE'
+        : '';
+    this.elFps.textContent = `${fpsTxt}${netTxt}${inputTxt}`;
 
     const kfHash = killFeed.map((k) => `${k.killer}${k.victim}${k.time}`).join('|');
     if (kfHash !== this.lastKillfeedHash) {

@@ -245,6 +245,27 @@ export class PhysicsWorld {
     return { distance: hit.timeOfImpact, point: pt };
   }
 
+  public castStaticRayWithNormal(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDist: number
+  ): { distance: number; point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const ray = new RAPIER.Ray(
+      { x: origin.x, y: origin.y, z: origin.z },
+      { x: dir.x, y: dir.y, z: dir.z }
+    );
+    const hit = this.world.castRayAndGetNormal(
+      ray,
+      maxDist,
+      true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED
+    );
+    if (!hit) return null;
+    const pt = origin.clone().addScaledVector(dir, hit.timeOfImpact);
+    const normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z).normalize();
+    return { distance: hit.timeOfImpact, point: pt, normal };
+  }
+
   public step(dt: number, scene: THREE.Scene): void {
     this.world.timestep = Math.min(dt, 1 / 30);
     this.world.step();

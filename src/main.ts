@@ -1,15 +1,18 @@
 import './styles/main.css';
 import './styles/hub.css';
+import './styles/mobile.css';
 import * as THREE from 'three';
 import {
   CustomLoadout,
   GameConfig,
   GameMode,
+  InputMode,
   LobbyPlayer,
   MapId,
   PingMarker,
   PlayerProfile,
   Team,
+  TouchControlsMode,
   WeaponCategory,
   WeaponSpec
 } from './types';
@@ -39,10 +42,12 @@ import { GameModeManager } from './gameplay/GameModeManager';
 import { NetworkManager } from './net/NetworkManager';
 import { HUD } from './ui/HUD';
 import { HubTab, MenuUI } from './ui/MenuUI';
+import { GamepadManager } from './input/GamepadManager';
+import { TouchControls } from './input/TouchControls';
 
 type AppState = 'menu' | 'playing' | 'paused' | 'ended';
 
-const CONFIG_KEY = 'breach_zero_cfg_v3';
+const CONFIG_KEY = 'breach_zero_cfg_v4';
 
 const DEFAULT_CONFIG: GameConfig = {
   mode: 'domination',
@@ -62,12 +67,19 @@ const DEFAULT_CONFIG: GameConfig = {
   adsSensitivity: 0.6,
   fov: 84,
   volume: 0.8,
-  quality: 2,
+  quality: TouchControls.isTouchCapable() ? 1 : 2,
   invertY: false,
   holdAds: true,
   showFps: true,
   azerty: true,
-  crosshairColor: '#ffffff'
+  crosshairColor: '#ffffff',
+  controllerSensitivity: 1.0,
+  controllerDeadzone: 0.13,
+  controllerVibration: true,
+  aimAssist: true,
+  touchMode: 'auto',
+  touchSensitivity: 1.0,
+  gyroAim: false
 };
 
 const ALPHA_CALLSIGNS = ['NOMAD', 'FROST', 'GHOST', 'WARDEN', 'ROOK', 'MAVERICK', 'ZERO'];
@@ -100,6 +112,15 @@ class BreachZeroApp {
 
   private hud = new HUD();
   private menu!: MenuUI;
+  private gamepad!: GamepadManager;
+  private touch!: TouchControls;
+  private inputMode: InputMode = TouchControls.isTouchCapable() ? 'touch' : 'kbm';
+  private touchFiring = false;
+  private touchHoldingInteract = false;
+  private touchScoreboardOpen = false;
+  private gamepadAdsWasHeld = false;
+  private gamepadFiringWasHeld = false;
+  private gamepadScoreboardWasHeld = false;
 
   private bots: BotEntity[] = [];
   private pings: PingMarker[] = [];
@@ -110,11 +131,15 @@ class BreachZeroApp {
   private flybyAngle = 0.6;
   private lastQuality = 2;
 
-  // Live 3D Armory preview state
+  // Live 3D Armory preview state (supports Mouse drag + Touch drag + Pinch zoom + DualShock stick!)
   private armoryActive = false;
-  private armoryRotY = 0.6;
+  private armoryRotY = 0.58;
+  private armoryPitch = 0.08;
+  private armoryZoom = 1.62;
   private armoryDragging = false;
   private armoryLastX = 0;
+  private armoryLastY = 0;
+  private armoryPinchDist = 0;
 
   // Match & Bomb state
   private reinforcementsLeft = 2;
@@ -143,6 +168,28 @@ class BreachZeroApp {
     return { ...DEFAULT_CONFIG };
   }
 
+  private shouldShowTouchControls(): boolean {
+    if (this.config.touchMode === 'on') return true;
+    if (this.config.touchMode === 'off') return false;
+    return TouchControls.isTouchCapable() && this.inputMode !== 'gamepad';
+  }
+
+  private syncTouchControlsVisibility(): void {
+    const active = this.state === 'playing' && this.shouldShowTouchControls();
+    this.touch?.setVisible(active);
+    this.touch?.setSensitivity(this.config.touchSensitivity);
+    document.body.classList.toggle('touch-active', active);
+  }
+
+  private updateRotateHint(): void {
+    const banner = document.getElementById('rotate-banner');
+    if (!banner) return;
+    const dismissed = sessionStorage.getItem('bz_rotate_dismissed') === '1';
+    const isPortraitPhone =
+      TouchControls.isTouchCapable() && window.innerHeight > window.innerWidth && window.innerWidth < 720;
+    banner.classList.toggle('hidden', dismissed || !isPortraitPhone);
+  }
+
   private saveConfig(): void {
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(this.config));
@@ -154,6 +201,7 @@ class BreachZeroApp {
       this.lastQuality = this.config.quality;
       this.renderer.setQuality(this.config.quality);
     }
+    this.syncTouchControlsVisibility();
     if (this.net?.role === 'host') {
       this.net.updateHostSettings(
         this.config.mapId,
@@ -174,10 +222,22 @@ class BreachZeroApp {
     while (this.renderer.armoryWeaponAnchor.children.length > 0) {
       this.renderer.armoryWeaponAnchor.remove(this.renderer.armoryWeaponAnchor.children[0]);
     }
-    const { root } = buildDetailedWeaponMesh(spec, this.mats, false);
-    root.scale.setScalar(1.08);
+    const { root, laserBeam, studioScale } = buildDetailedWeaponMesh(spec, this.mats, false);
+    // Keep laser dot subtle in Armory showcase & exclude the 8m combat beam from bounding box centering!
+    if (laserBeam) {
+      laserBeam.visible = false;
+    }
+    root.scale.setScalar(studioScale);
     root.rotation.y = Math.PI * 0.5;
-    root.position.set(0.16, 0.08, 0);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.visible) {
+        box.expandByObject(obj);
+      }
+    });
+    const center = box.getCenter(new THREE.Vector3());
+    root.position.set(-center.x, -center.y + 0.03, -center.z);
     this.renderer.armoryWeaponAnchor.add(root);
   }
 
@@ -322,10 +382,141 @@ class BreachZeroApp {
         };
         savePlayerProfile(this.profile);
         this.menu.refreshProfile(this.profile);
+      },
+      onGyroToggle: (enabled) => {
+        this.touch?.setGyroEnabled(enabled).then((ok) => {
+          if (enabled && !ok) {
+            this.config.gyroAim = false;
+            this.menu.showToast('Gyroscope non autorisé ou indisponible sur cet appareil');
+          } else if (enabled && ok) {
+            this.menu.showToast('Visée Gyroscope activée');
+          }
+        });
       }
     });
 
-    this.menu.setLoadingProgress(10, 'INITIALISATION WEBGL2 & SHADERS V3.0 APEX...');
+    // Native PlayStation DualShock 4 / DualSense / Standard Gamepad API
+    this.gamepad = new GamepadManager((info) => {
+      this.menu.setControllerInfo(info);
+      if (info.connected) {
+        this.inputMode = 'gamepad';
+        this.menu.showToast(`Manette connectée : ${info.label}`);
+        this.menu.showLockPrompt(false);
+        this.gamepad.rumble(0.25, 0.35, 110, this.config.controllerVibration);
+      } else if (this.inputMode === 'gamepad') {
+        this.inputMode = TouchControls.isTouchCapable() ? 'touch' : 'kbm';
+        this.menu.showToast('Manette déconnectée');
+      }
+      this.syncTouchControlsVisibility();
+    });
+    this.menu.setControllerInfo(this.gamepad.getConnectionInfo());
+
+    // Pro Mobile Multi-Touch FPS + Gyroscope Controller
+    this.touch = new TouchControls({
+      onTouchActivity: () => {
+        this.audio.unlock();
+        if (this.inputMode !== 'touch') {
+          this.inputMode = 'touch';
+          this.menu.showLockPrompt(false);
+        }
+      },
+      onLookDelta: (dx, dy) => {
+        if (this.state !== 'playing') return;
+        if (this.drone.active) {
+          this.drone.onMouseMove(dx, dy, this.config.sensitivity * this.config.touchSensitivity, this.config.invertY);
+        } else {
+          const friction = this.player.applyAimAssist(
+            0.016,
+            this.bots,
+            this.config.playerTeam,
+            this.config.mode === 'gungame',
+            true
+          );
+          this.player.onMouseMove(dx * friction, dy * friction);
+        }
+      },
+      onFireChange: (firing) => {
+        this.touchFiring = firing;
+        if (!firing) this.player.onLeftMouseUp();
+      },
+      onAdsToggle: () => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active) {
+          this.player.ads = !this.player.ads;
+        }
+      },
+      onJump: () => {
+        if (this.state !== 'playing') return;
+        if (this.drone.active) this.drone.jump();
+        else if (!this.player.alive && this.config.mode === 'bomb') this.spectatingBotIndex++;
+        else this.player.queueJump();
+      },
+      onCrouch: () => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active) {
+          this.player.toggleCrouchOrSlide();
+        }
+      },
+      onReload: () => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active) {
+          this.player.startReload();
+        }
+      },
+      onMelee: () => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active) {
+          this.performPlayerMelee(false);
+        }
+      },
+      onSwapWeapon: () => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active && this.config.mode !== 'gungame') {
+          this.player.switchWeapon(this.player.activeSlot === 'primary' ? 'secondary' : 'primary');
+        }
+      },
+      onGadget: () => this.useOperatorGadget(),
+      onGrenade: () => this.throwPlayerGrenade(),
+      onLean: (dir) => {
+        if (this.state === 'playing' && this.player.alive && !this.drone.active) {
+          this.player.toggleLean(dir);
+        }
+      },
+      onDrone: () => this.toggleDrone(),
+      onDroneSonar: () => this.triggerDroneSonar(),
+      onPing: () => this.placeTacticalPing(),
+      onFlashlight: () => {
+        this.viewmodel.toggleFlashlight();
+        this.audio.playReload();
+      },
+      onInteractTap: () => this.tryContextInteract(),
+      onInteractHoldChange: (holding) => {
+        this.touchHoldingInteract = holding;
+      },
+      onPause: () => this.togglePause(),
+      onScoreboardToggle: () => {
+        this.touchScoreboardOpen = !this.touchScoreboardOpen;
+        const m = MAPS.find((x) => x.id === this.config.mapId);
+        this.hud.setScoreboardVisible(
+          this.touchScoreboardOpen,
+          m?.name ?? 'CARTE',
+          this.config.mode.toUpperCase(),
+          this.gameMode.scores.alpha,
+          this.gameMode.scores.bravo,
+          this.gameMode.stats
+        );
+      },
+      onFullscreenToggle: () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    });
+    if (this.config.gyroAim) {
+      this.touch.setGyroEnabled(true);
+    }
+    this.updateRotateHint();
+    window.addEventListener('resize', () => this.updateRotateHint());
+    window.addEventListener('orientationchange', () => this.updateRotateHint());
+
+    this.menu.setLoadingProgress(10, 'INITIALISATION MOTEUR V4.0 VANGUARD...');
     const viewport = document.getElementById('viewport')!;
     this.renderer = new GameRenderer(viewport, this.config.fov, this.config.quality);
     this.audio.setVolume(this.config.volume);
@@ -447,11 +638,29 @@ class BreachZeroApp {
         this.startNewMatch(false);
       },
       fireOnce: () => this.handlePlayerShoot(),
+      setTouchMode: (mode: TouchControlsMode) => {
+        this.config.touchMode = mode;
+        this.inputMode = mode === 'on' ? 'touch' : 'kbm';
+        this.syncTouchControlsVisibility();
+      },
+      simulateGamepadBadge: (label: string) => {
+        this.inputMode = 'gamepad';
+        this.menu.setControllerInfo({ connected: true, name: label, profile: 'playstation', label });
+        this.menu.showToast(`Manette connectée : ${label}`);
+      },
+      inspectWeapon: () => this.viewmodel.triggerInspect(),
+      setArmoryPose: (rotY: number, pitch = 0.08, zoom = 1.62) => {
+        this.armoryRotY = rotY;
+        this.armoryPitch = pitch;
+        this.armoryZoom = zoom;
+      },
       getState: () => ({
         state: this.state,
         activeTab: this.menu.activeTab,
         mapId: this.config.mapId,
         mode: this.config.mode,
+        inputMode: this.inputMode,
+        touchVisible: this.touch.visible,
         bombPhase: this.gameMode.bombPhase,
         hardpoint: this.gameMode.activeHardpoint?.name ?? null,
         gunGameTier: this.gameMode.playerGunGameTier,
@@ -470,7 +679,7 @@ class BreachZeroApp {
       })
     };
 
-    this.menu.setLoadingProgress(100, 'OPÉRATION APEX — PRÊT AU DÉPLOIEMENT');
+    this.menu.setLoadingProgress(100, 'OPÉRATION VANGUARD V4.0 · PRÊT AU DÉPLOIEMENT');
     this.menu.hideLoading(this.renderer.gpuName);
     this.menu.showMainMenu(true);
 
@@ -508,6 +717,7 @@ class BreachZeroApp {
     this.physics.resetWorld();
     this.renderer.applyMapAtmosphere(this.config.mapId);
     this.builtMap = this.mapBuilder.buildMap(this.config.mapId);
+    this.drone.setMapFloorLimit(this.builtMap.minFloorY);
 
     const activeLoadout = this.getActiveLoadout();
     this.config.operatorId = activeLoadout.operatorId;
@@ -607,24 +817,55 @@ class BreachZeroApp {
     }
 
     this.state = 'playing';
+    this.touchScoreboardOpen = false;
     this.menu.showMainMenu(false);
     this.menu.showPause(false);
     this.menu.hideMatchEnd();
     this.hud.hideRespawnOverlay();
     this.hud.show(true);
+    this.syncTouchControlsVisibility();
 
-    if (lockPointer) this.requestLock();
+    // Only request desktop Pointer Lock when playing with Mouse/Keyboard (NEVER block Mobile or DualShock!)
+    if (lockPointer && this.inputMode === 'kbm' && !this.shouldShowTouchControls()) {
+      this.requestLock();
+    } else {
+      this.menu.showLockPrompt(false);
+    }
+  }
+
+  private togglePause(): void {
+    if (this.state === 'playing') {
+      this.state = 'paused';
+      this.exitLock();
+      this.touchFiring = false;
+      this.touchHoldingInteract = false;
+      this.touch.setVisible(false);
+      document.body.classList.remove('touch-active');
+      this.menu.showLockPrompt(false);
+      this.menu.showPause(true);
+    } else if (this.state === 'paused') {
+      this.resumeGame();
+    }
   }
 
   private resumeGame(): void {
     this.state = 'playing';
     this.menu.showPause(false);
-    this.requestLock();
+    this.syncTouchControlsVisibility();
+    if (this.inputMode === 'kbm' && !this.shouldShowTouchControls()) {
+      this.requestLock();
+    } else {
+      this.menu.showLockPrompt(false);
+    }
   }
 
   private returnToMenu(): void {
     this.state = 'menu';
     this.exitLock();
+    this.touchFiring = false;
+    this.touchHoldingInteract = false;
+    this.touch.setVisible(false);
+    document.body.classList.remove('touch-active');
     this.viewmodel.setVisible(false);
     this.drone.reset();
     this.hud.show(false);
@@ -646,6 +887,8 @@ class BreachZeroApp {
   ): void {
     this.state = 'ended';
     this.exitLock();
+    this.touch.setVisible(false);
+    document.body.classList.remove('touch-active');
     this.menu.showLockPrompt(false);
     const pStats = this.gameMode.stats.get('player');
     const won = winner === this.config.playerTeam;
@@ -710,13 +953,14 @@ class BreachZeroApp {
       }
     });
 
-    // Mouse-drag rotation for the 3D Armory Gunsmith studio!
+    // Mouse & Touch drag/pinch orbit for the 3D Armory Gunsmith studio!
     window.addEventListener('mousedown', (e) => {
       const target = e.target as HTMLElement | null;
-      const inPanel = target?.closest('.armory-panel, .armory-stats-card, #hub-topbar');
-      if (this.state === 'menu' && this.armoryActive && !inPanel && e.clientX > 420 && e.clientY > 58) {
+      const inPanel = target?.closest('.armory-panel, .weapon-specs-card, #hub-topbar');
+      if (this.state === 'menu' && this.armoryActive && !inPanel && e.clientY > 52) {
         this.armoryDragging = true;
         this.armoryLastX = e.clientX;
+        this.armoryLastY = e.clientY;
       }
     });
     window.addEventListener('mouseup', () => {
@@ -725,14 +969,72 @@ class BreachZeroApp {
     window.addEventListener('mousemove', (e) => {
       if (this.armoryDragging && this.state === 'menu' && this.armoryActive) {
         this.armoryRotY += (e.clientX - this.armoryLastX) * 0.012;
+        this.armoryPitch = THREE.MathUtils.clamp(this.armoryPitch + (e.clientY - this.armoryLastY) * 0.006, -0.45, 0.55);
         this.armoryLastX = e.clientX;
+        this.armoryLastY = e.clientY;
       }
+    });
+    window.addEventListener('wheel', (e) => {
+      if (this.state === 'menu' && this.armoryActive) {
+        const target = e.target as HTMLElement | null;
+        if (!target?.closest('.armory-panel')) {
+          this.armoryZoom = THREE.MathUtils.clamp(this.armoryZoom + e.deltaY * 0.0012, 1.05, 2.35);
+        }
+      }
+    });
+    window.addEventListener(
+      'touchstart',
+      (e) => {
+        if (this.state !== 'menu' || !this.armoryActive) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.armory-panel, .weapon-specs-card, #hub-topbar')) return;
+        if (e.touches.length === 1) {
+          this.armoryDragging = true;
+          this.armoryLastX = e.touches[0].clientX;
+          this.armoryLastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          this.armoryDragging = false;
+          this.armoryPinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      },
+      { passive: true }
+    );
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        if (this.state !== 'menu' || !this.armoryActive) return;
+        if (e.touches.length === 1 && this.armoryDragging) {
+          this.armoryRotY += (e.touches[0].clientX - this.armoryLastX) * 0.014;
+          this.armoryPitch = THREE.MathUtils.clamp(
+            this.armoryPitch + (e.touches[0].clientY - this.armoryLastY) * 0.007,
+            -0.45,
+            0.55
+          );
+          this.armoryLastX = e.touches[0].clientX;
+          this.armoryLastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2 && this.armoryPinchDist > 0) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          this.armoryZoom = THREE.MathUtils.clamp(this.armoryZoom - (d - this.armoryPinchDist) * 0.004, 1.05, 2.35);
+          this.armoryPinchDist = d;
+        }
+      },
+      { passive: true }
+    );
+    window.addEventListener('touchend', () => {
+      this.armoryDragging = false;
+      this.armoryPinchDist = 0;
     });
 
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.renderer.renderer.domElement;
       if (this.state === 'playing') {
-        if (!this.pointerLocked && this.player.alive) {
+        if (!this.pointerLocked && this.player.alive && this.inputMode === 'kbm' && !this.shouldShowTouchControls()) {
           this.player.keys.clear();
           this.player.onLeftMouseUp();
           this.menu.showLockPrompt(true);
@@ -744,6 +1046,10 @@ class BreachZeroApp {
 
     window.addEventListener('mousemove', (e) => {
       if (this.state !== 'playing' || !this.pointerLocked) return;
+      if (this.inputMode !== 'kbm') {
+        this.inputMode = 'kbm';
+        this.syncTouchControlsVisibility();
+      }
       if (this.drone.active) {
         this.drone.onMouseMove(e.movementX, e.movementY, this.config.sensitivity, this.config.invertY);
       } else {
@@ -757,12 +1063,7 @@ class BreachZeroApp {
 
       if (e.button === 0) {
         if (this.drone.active) {
-          this.drone.sonarScan(this.bots, (cnt) => {
-            this.hud.showBanner(
-              cnt > 0 ? `${cnt} ENNEMI${cnt > 1 ? 'S' : ''} MARQUÉ${cnt > 1 ? 'S' : ''}` : 'SONAR : SECTEUR LIBRE',
-              'CIBLES VISIBLES À TRAVERS LES MURS (8s)'
-            );
-          });
+          this.triggerDroneSonar();
         } else if (!this.player.alive && this.config.mode === 'bomb') {
           this.spectatingBotIndex++;
         } else {
@@ -795,18 +1096,15 @@ class BreachZeroApp {
       if (this.state !== 'playing' && this.state !== 'paused') return;
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (this.state === 'playing') {
-          this.state = 'paused';
-          this.exitLock();
-          this.menu.showLockPrompt(false);
-          this.menu.showPause(true);
-        } else if (this.state === 'paused') {
-          this.resumeGame();
-        }
+        this.togglePause();
         return;
       }
 
       if (this.state !== 'playing') return;
+      if (this.inputMode !== 'kbm') {
+        this.inputMode = 'kbm';
+        this.syncTouchControlsVisibility();
+      }
 
       if (e.code === 'Tab') {
         e.preventDefault();
@@ -831,13 +1129,7 @@ class BreachZeroApp {
       };
       if (radioMap[e.code]) {
         e.preventDefault();
-        const msg = radioMap[e.code];
-        if (this.net.isOnline()) {
-          this.net.sendChat(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
-        } else {
-          this.hud.addChatMessage(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
-        }
-        this.audio.playSonarPing();
+        this.sendQuickRadio(radioMap[e.code]);
         return;
       }
 
@@ -866,10 +1158,10 @@ class BreachZeroApp {
       if (e.code === 'KeyQ') this.player.toggleLean(-1);
       if (e.code === 'KeyE') this.player.toggleLean(1);
       if (e.code === 'KeyC' || e.code === 'ControlLeft') {
-        this.player.crouched = !this.player.crouched;
-        this.physics.setPlayerCrouch(this.player.crouched);
+        this.player.toggleCrouchOrSlide();
       }
       if (e.code === 'KeyR') this.player.startReload();
+      if (e.code === 'KeyI') this.viewmodel.triggerInspect();
       if (this.config.mode !== 'gungame') {
         if (e.code === 'Digit1') this.player.switchWeapon('primary');
         if (e.code === 'Digit2') this.player.switchWeapon('secondary');
@@ -885,15 +1177,7 @@ class BreachZeroApp {
       if (e.code === 'KeyT') this.placeTacticalPing();
 
       if (e.code === 'KeyF') {
-        if (this.config.mode === 'bomb' && this.config.playerTeam === 'bravo' && this.reinforcementsLeft > 0) {
-          const wall = this.destruction.findNearestReinforceableWall(this.physics.getPlayerFeetPosition());
-          if (wall && this.destruction.reinforceSoftWall(wall.id)) {
-            this.reinforcementsLeft--;
-            this.hud.showBanner('MUR RENFORCÉ EN ACIER', `${this.reinforcementsLeft} RENFORT(S) RESTANT(S)`);
-            return;
-          }
-        }
-        this.player.tryToggleRappel(this.builtMap.rappelAnchors);
+        this.tryContextInteract();
       }
     });
 
@@ -903,6 +1187,48 @@ class BreachZeroApp {
         this.hud.setScoreboardVisible(false, '', '', 0, 0, this.gameMode.stats);
       }
     });
+  }
+
+  private sendQuickRadio(msg: string): void {
+    if (this.net.isOnline()) {
+      this.net.sendChat(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
+    } else {
+      this.hud.addChatMessage(this.config.playerName || 'ALPHA-1', this.config.playerTeam, msg);
+    }
+    this.audio.playSonarPing();
+  }
+
+  private triggerDroneSonar(): void {
+    if (!this.drone.active) return;
+    this.drone.sonarScan(
+      this.bots,
+      (cnt) => {
+        this.hud.showBanner(
+          cnt > 0 ? `${cnt} ENNEMI${cnt > 1 ? 'S' : ''} MARQUÉ${cnt > 1 ? 'S' : ''}` : 'SONAR : SECTEUR LIBRE',
+          'CIBLES VISIBLES À TRAVERS LES MURS (8s)'
+        );
+      },
+      this.config.playerTeam,
+      this.config.mode === 'gungame'
+    );
+  }
+
+  private tryContextInteract(): boolean {
+    if (!this.player.alive) return false;
+    if (this.config.mode === 'bomb' && this.gameMode.bombPhase === 'prep' && this.drone.active) {
+      this.gameMode.skipBombPrep();
+      return true;
+    }
+    if (this.config.mode === 'bomb' && this.config.playerTeam === 'bravo' && this.reinforcementsLeft > 0) {
+      const wall = this.destruction.findNearestReinforceableWall(this.physics.getPlayerFeetPosition());
+      if (wall && this.destruction.reinforceSoftWall(wall.id)) {
+        this.reinforcementsLeft--;
+        this.hud.showBanner('MUR RENFORCÉ EN ACIER', `${this.reinforcementsLeft} RENFORT(S) RESTANT(S)`);
+        this.gamepad.rumble(0.4, 0.5, 160, this.config.controllerVibration);
+        return true;
+      }
+    }
+    return this.player.tryToggleRappel(this.builtMap.rappelAnchors);
   }
 
   private toggleDrone(): void {
@@ -1070,6 +1396,7 @@ class BreachZeroApp {
     if (!this.player.canFire()) return;
     const weapon = this.player.consumeShot();
     this.audio.playGunshot(weapon.category, weapon.suppressed);
+    this.gamepad.rumbleShot(weapon.category, weapon.suppressed, this.config.controllerVibration);
 
     const origin = this.renderer.camera.position.clone();
     const muzzle = this.viewmodel.getMuzzleWorldPosition();
@@ -1105,6 +1432,7 @@ class BreachZeroApp {
     if (outcome.hitBot) {
       this.hud.showHitmarker(outcome.headshot, outcome.killed);
       this.audio.playHitmarker(outcome.headshot, outcome.killed);
+      this.gamepad.rumbleHit(outcome.killed, this.config.controllerVibration);
     }
 
     this.ai.notifySound(origin, weapon.suppressed ? 10 : 30, this.bots, this.config.playerTeam);
@@ -1164,6 +1492,7 @@ class BreachZeroApp {
   ): boolean {
     if (!victim.alive) return false;
     victim.hp -= damage;
+    victim.triggerHitFlinch();
     victim.alertPos = hitPoint.clone().addScaledVector(dir, -4);
     victim.alertTimer = 5.0;
 
@@ -1209,6 +1538,7 @@ class BreachZeroApp {
     if (!this.player.alive) return;
     const playerPos = this.physics.getPlayerFeetPosition();
     this.hud.showDamageDirection(sourcePos, playerPos, this.player.yaw);
+    this.gamepad.rumbleDamage(Math.min(1, damage / 45), this.config.controllerVibration);
     const died = this.player.takeDamage(damage);
 
     if (died) {
@@ -1278,6 +1608,9 @@ class BreachZeroApp {
 
     if (this.player.alive) {
       const pDist = this.physics.getPlayerEyePosition().distanceTo(center);
+      if (pDist <= radius * 2.4) {
+        this.gamepad.rumbleExplosion(1 - pDist / (radius * 2.4), this.config.controllerVibration);
+      }
       if (pDist <= radius) {
         const splash = Math.round(maxDmg * (isPlayer ? 0.55 : 0.85) * (1 - (pDist / radius) * 0.7));
         this.handlePlayerHit(splash, center, isPlayer ? 'player' : 'opfor_exp', ownerName, ownerTeam, weaponLabel, false);
@@ -1350,40 +1683,171 @@ class BreachZeroApp {
     this.fpsSmooth = THREE.MathUtils.lerp(this.fpsSmooth, 1 / dt, 0.08);
 
     this.animateWeather(dt, nowSec);
+    this.builtMap?.updateAnimations(nowSec);
 
-    if (this.state === 'menu') {
-      if (this.armoryActive) {
-        if (!this.armoryDragging) this.armoryRotY += dt * 0.42;
-        this.renderer.armoryWeaponAnchor.rotation.y = this.armoryRotY;
-        this.renderer.armoryWeaponAnchor.position.y = 0.02 * Math.sin(nowSec * 2.0);
-        // Wide studio framing so 100% of stock -> suppressor sits cleanly in the open right 68%!
-        this.renderer.camera.position.set(-0.28, 0.24, 1.66);
-        this.renderer.camera.lookAt(-0.18, 0.04, 0);
-        if (Math.abs(this.renderer.camera.fov - 40) > 0.2) {
-          this.renderer.camera.fov = 40;
-          this.renderer.camera.updateProjectionMatrix();
-        }
-      } else {
-        if (Math.abs(this.renderer.camera.fov - this.config.fov) > 0.2) {
-          this.renderer.camera.fov = this.config.fov;
-          this.renderer.camera.updateProjectionMatrix();
-        }
-        this.flybyAngle += dt * 0.13;
-        const r = this.builtMap?.flybyRadius ?? 28;
-        const h = this.builtMap?.flybyHeight ?? 10;
-        this.renderer.camera.position.set(
-          Math.cos(this.flybyAngle) * r,
-          h + Math.sin(this.flybyAngle * 1.7) * 2.2,
-          Math.sin(this.flybyAngle) * r
-        );
-        this.renderer.camera.lookAt(0, 2.6, 0);
+    // Poll PlayStation DualShock 4 / DualSense / Standard Gamepad EVERY frame!
+    const gp = this.gamepad.poll(dt, this.config, this.state !== 'playing');
+    if (gp.hadActivity) {
+      this.audio.unlock();
+      if (this.inputMode !== 'gamepad') {
+        this.inputMode = 'gamepad';
+        this.menu.showLockPrompt(false);
+        this.syncTouchControlsVisibility();
       }
-      this.renderer.setPostEffects({ time: nowSec, chromatic: 0, thermal: 0, drone: 0, adrenaline: 0 });
+    }
+
+    if (this.state !== 'playing') {
+      if (gp.hadActivity) {
+        this.menu.handleGamepadMenu(gp, this.state);
+      }
+      if (this.state === 'menu') {
+        if (this.armoryActive) {
+          if (Math.abs(gp.lookX) > 0.04 || Math.abs(gp.lookY) > 0.04) {
+            this.armoryRotY += gp.lookX * dt * 2.5;
+            this.armoryPitch = THREE.MathUtils.clamp(this.armoryPitch - gp.lookY * dt * 1.1, -0.45, 0.55);
+          } else if (!this.armoryDragging) {
+            this.armoryRotY += dt * 0.36;
+          }
+          this.renderer.armoryWeaponAnchor.rotation.y = this.armoryRotY;
+          this.renderer.armoryWeaponAnchor.rotation.x = this.armoryPitch * 0.55;
+          this.renderer.armoryWeaponAnchor.position.y = 0.02 * Math.sin(nowSec * 2.0);
+          // Responsive studio framing (full rifle + suppressor framed cleanly to the right of left panel!)
+          const isNarrow = window.innerWidth < 820;
+          const camX = isNarrow ? -0.1 : -0.36;
+          const camZ = this.armoryZoom * (isNarrow ? 1.2 : 1.12);
+          this.renderer.camera.position.set(camX, 0.2 + this.armoryPitch * 0.25, camZ);
+          this.renderer.camera.lookAt(isNarrow ? -0.06 : -0.26, 0.02, 0);
+          if (Math.abs(this.renderer.camera.fov - 40) > 0.2) {
+            this.renderer.camera.fov = 40;
+            this.renderer.camera.updateProjectionMatrix();
+          }
+        } else {
+          if (Math.abs(this.renderer.camera.fov - this.config.fov) > 0.2) {
+            this.renderer.camera.fov = this.config.fov;
+            this.renderer.camera.updateProjectionMatrix();
+          }
+          this.flybyAngle += dt * 0.13;
+          const r = this.builtMap?.flybyRadius ?? 28;
+          const h = this.builtMap?.flybyHeight ?? 10;
+          this.renderer.camera.position.set(
+            Math.cos(this.flybyAngle) * r,
+            h + Math.sin(this.flybyAngle * 1.7) * 2.2,
+            Math.sin(this.flybyAngle) * r
+          );
+          this.renderer.camera.lookAt(0, 2.6, 0);
+        }
+        this.renderer.setPostEffects({ time: nowSec, chromatic: 0, thermal: 0, drone: 0, adrenaline: 0 });
+        this.renderer.render();
+        return;
+      }
       this.renderer.render();
       return;
     }
 
     if (this.state === 'playing') {
+      // --- APPLY DUALSHOCK + TOUCH ANALOG INPUTS ---
+      if (gp.pausePressed) {
+        this.togglePause();
+        this.renderer.render();
+        return;
+      }
+
+      if (gp.scoreboardHeld !== this.gamepadScoreboardWasHeld) {
+        this.gamepadScoreboardWasHeld = gp.scoreboardHeld;
+        const m = MAPS.find((x) => x.id === this.config.mapId);
+        this.hud.setScoreboardVisible(
+          gp.scoreboardHeld,
+          m?.name ?? 'CARTE',
+          this.config.mode.toUpperCase(),
+          this.gameMode.scores.alpha,
+          this.gameMode.scores.bravo,
+          this.gameMode.stats
+        );
+      }
+
+      // Merge analog stick + touch joystick cleanly into PlayerController
+      this.player.analogForward = THREE.MathUtils.clamp(gp.moveForward + this.touch.moveForward, -1, 1);
+      this.player.analogRight = THREE.MathUtils.clamp(gp.moveRight + this.touch.moveRight, -1, 1);
+      this.player.analogSprint = gp.sprintActive || this.touch.autoSprint;
+
+      // DualShock Gameplay Edge Actions
+      if (this.drone.active) {
+        if (gp.jumpPressed) this.drone.jump();
+        if (gp.dronePressed) this.toggleDrone();
+        if (gp.firing && !this.gamepadFiringWasHeld) this.triggerDroneSonar();
+        if (gp.radioPressed && this.config.mode === 'bomb' && this.gameMode.bombPhase === 'prep') {
+          this.gameMode.skipBombPrep();
+        }
+      } else if (!this.player.alive && this.config.mode === 'bomb') {
+        if (gp.jumpPressed) this.spectatingBotIndex++;
+      } else if (this.player.alive) {
+        if (gp.jumpPressed) this.player.queueJump();
+        if (gp.crouchPressed) this.player.toggleCrouchOrSlide();
+        if (gp.swapWeaponPressed && this.config.mode !== 'gungame') {
+          this.player.switchWeapon(this.player.activeSlot === 'primary' ? 'secondary' : 'primary');
+        }
+        if (gp.gadgetPressed) this.useOperatorGadget();
+        if (gp.grenadePressed) this.throwPlayerGrenade();
+        if (gp.meleePressed) this.performPlayerMelee(false);
+        if (gp.leanLeftPressed) this.player.toggleLean(-1);
+        if (gp.leanRightPressed) this.player.toggleLean(1);
+        if (gp.dronePressed) this.toggleDrone();
+        if (gp.pingPressed) this.placeTacticalPing();
+        if (gp.flashlightPressed) {
+          this.viewmodel.toggleFlashlight();
+          this.audio.playReload();
+        }
+        if (gp.radioPressed) {
+          if (this.config.mode === 'bomb' && this.gameMode.bombPhase === 'prep') {
+            this.gameMode.skipBombPrep();
+          } else {
+            this.viewmodel.triggerInspect();
+          }
+        }
+        if (gp.interactPressed) {
+          const didContext = this.tryContextInteract();
+          if (!didContext) this.player.startReload();
+        }
+
+        // L2 ADS trigger handling
+        if (this.inputMode === 'gamepad') {
+          if (gp.adsHeld !== this.gamepadAdsWasHeld) {
+            this.player.ads = gp.adsHeld;
+            this.gamepadAdsWasHeld = gp.adsHeld;
+          }
+        }
+      }
+
+      if (!gp.firing && this.gamepadFiringWasHeld) {
+        this.player.onLeftMouseUp();
+      }
+      this.gamepadFiringWasHeld = gp.firing;
+
+      // DualShock Right-Stick Camera Look + Smart Console Aim Assist!
+      if (Math.abs(gp.lookX) > 0.001 || Math.abs(gp.lookY) > 0.001) {
+        const inv = this.config.invertY ? 1 : -1;
+        if (this.drone.active) {
+          const rate = 2.6 * this.config.controllerSensitivity;
+          this.drone.yaw -= gp.lookX * rate * dt;
+          this.drone.pitch = THREE.MathUtils.clamp(this.drone.pitch + gp.lookY * rate * 0.72 * inv * dt, -0.65, 0.85);
+        } else if (this.player.alive) {
+          const friction = this.player.applyAimAssist(
+            dt,
+            this.bots,
+            this.config.playerTeam,
+            this.config.mode === 'gungame',
+            true
+          );
+          const adsMult = this.player.ads ? this.config.adsSensitivity : 1.0;
+          const yawRate = 2.85 * this.config.controllerSensitivity * adsMult * friction;
+          const pitchRate = 2.15 * this.config.controllerSensitivity * adsMult * friction;
+          this.player.applyLookDelta(-gp.lookX * yawRate * dt, gp.lookY * pitchRate * inv * dt);
+        }
+      } else if (this.player.alive && !this.drone.active && (this.inputMode === 'gamepad' || this.inputMode === 'touch') && this.player.ads) {
+        // Gentle ADS lock-on friction when holding aim on Controller/Touch
+        this.player.applyAimAssist(dt, this.bots, this.config.playerTeam, this.config.mode === 'gungame', false);
+      }
+
       this.physics.step(dt, this.renderer.scene);
 
       let spectatingName: string | null = null;
@@ -1409,11 +1873,17 @@ class BreachZeroApp {
             }
             this.gameMode.markAlive('player', true, this.config.operatorId);
             this.hud.hideRespawnOverlay();
-            this.requestLock();
+            if (this.inputMode === 'kbm' && !this.shouldShowTouchControls()) {
+              this.requestLock();
+            }
           }
         }
       } else {
-        if (this.player.mouseDownLeft && this.pointerLocked && !this.drone.active) {
+        const wantsFire =
+          (this.player.mouseDownLeft && this.pointerLocked) ||
+          (this.inputMode === 'gamepad' && gp.firing) ||
+          this.touchFiring;
+        if (wantsFire && !this.drone.active) {
           this.handlePlayerShoot();
         }
       }
@@ -1457,7 +1927,7 @@ class BreachZeroApp {
       );
       this.vfx.update(dt);
 
-      const holdingF = this.player.keys.has('KeyF');
+      const holdingF = this.player.keys.has('KeyF') || gp.holdingInteract || this.touchHoldingInteract;
       const { playerZone, bombActionPrompt, playerCarryingFlag } = this.gameMode.update(
         dt,
         this.config,
@@ -1523,6 +1993,7 @@ class BreachZeroApp {
         this.player.alive &&
         Boolean(this.destruction.findNearestReinforceableWall(playerFeet));
 
+      const padInfo = this.gamepad.getConnectionInfo();
       this.hud.update({
         dt,
         config: this.config,
@@ -1556,7 +2027,35 @@ class BreachZeroApp {
         camera: this.renderer.camera,
         fpsValue: this.fpsSmooth,
         onlinePingMs: this.net.pingMs,
-        isOnline: this.net.isOnline()
+        isOnline: this.net.isOnline(),
+        inputMode: this.inputMode,
+        controllerLabel: padInfo.connected ? padInfo.label.toUpperCase() : 'DUALSHOCK'
+      });
+
+      // Sync Mobile Touch Controls state & dynamic context objective button
+      const touchCtxLabel = bombActionPrompt
+        ? bombActionPrompt
+        : canReinforceWall
+        ? `RENFORCER MUR (${this.reinforcementsLeft})`
+        : this.player.rappelling
+        ? this.player.rappelT > 0.72
+          ? 'ENTRER FENÊTRE'
+          : 'DÉCROCHER RAPPEL'
+        : this.player.nearbyRappel && !this.drone.active
+        ? 'RAPPEL FAÇADE'
+        : this.config.mode === 'bomb' && this.gameMode.bombPhase === 'prep' && this.drone.active
+        ? 'PASSER PRÉPARATION'
+        : null;
+
+      this.touch.syncState({
+        ads: this.player.ads,
+        crouched: this.player.crouched,
+        lean: this.player.leanCurrent,
+        droneActive: this.drone.active,
+        flashlightOn: this.viewmodel.flashlightOn,
+        gadgetCount: this.player.gadgetCount,
+        throwableCount: this.player.throwableCount,
+        contextLabel: touchCtxLabel
       });
     }
 

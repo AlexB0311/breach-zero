@@ -2,12 +2,25 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://*.peerjs.com wss://*.peerjs.com https://0.peerjs.com wss://0.peerjs.com;" />
-  <title>BREACH // ZERO v3.1 — Operation Apex</title>
+  <title>BREACH // ZERO v4.0 — Operation Vanguard</title>
 </head>
 <body>
   <div id="viewport"></div>
+
+  <!-- DUALSHOCK / CONTROLLER CONNECTION TOAST -->
+  <div id="controller-toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- PORTRAIT ORIENTATION HINT ON MOBILE PHONES -->
+  <div id="rotate-banner" class="hidden">
+    <span>Tournez l'appareil en mode paysage pour une meilleure visée</span>
+    <button id="btn-dismiss-rotate" aria-label="Fermer">✕</button>
+  </div>
 
   <!-- FULLSCREEN FX OVERLAYS -->
   <div id="fx-flash"></div>
@@ -22,7 +35,7 @@
   <div id="fx-drone" class="hidden">
     <div class="drone-scanlines"></div>
     <div class="drone-hdr">● DRONE RECON — LIAISON CHIFFRÉE ACTIVE</div>
-    <div class="drone-controls">CLIC GAUCHE : SONAR · ESPACE : SAUT · X : QUITTER DRONE · F5 : PASSER PRÉPA</div>
+    <div class="drone-controls" id="drone-controls-hint">CLIC GAUCHE : SONAR · ESPACE : SAUT · X : QUITTER DRONE · F5 : PASSER PRÉPA</div>
   </div>
 
   <!-- IN-GAME HUD -->
@@ -93,7 +106,7 @@
 
     <!-- Spectator Bar (Bomb Mode when dead) -->
     <div id="spectator-bar" class="hidden">
-      MODE SPECTATEUR · <b id="spec-target-name">ALLIÉ</b> · <kbd>ESPACE</kbd> CHANGER DE CAMÉRA
+      MODE SPECTATEUR · <b id="spec-target-name">ALLIÉ</b> · <kbd id="spec-next-key">ESPACE</kbd> CHANGER DE CAMÉRA
     </div>
 
     <!-- Bottom Left: Operator, HP & Tactical Badges -->
@@ -131,12 +144,12 @@
         <span class="ammo-res" id="hud-res">180</span>
       </div>
       <div class="loadout-strip">
-        <div class="slot active" id="slot-primary"><kbd>1</kbd><span id="slot-p-name">R4-C</span></div>
-        <div class="slot" id="slot-secondary"><kbd>2</kbd><span id="slot-s-name">M45</span></div>
-        <div class="slot" id="slot-gadget"><kbd>G</kbd><span id="slot-g-name">M120</span><b id="slot-g-cnt">3</b></div>
-        <div class="slot" id="slot-throw"><kbd>4</kbd><span id="slot-t-name">FLASH</span><b id="slot-t-cnt">2</b></div>
-        <div class="slot hidden" id="slot-reinf"><kbd>F</kbd><span>RENFORT</span><b id="slot-r-cnt">2</b></div>
-        <div class="slot" id="slot-drone"><kbd>X</kbd><span>DRONE</span></div>
+        <div class="slot active" id="slot-primary"><kbd id="kbd-slot-p">1</kbd><span id="slot-p-name">R4-C</span></div>
+        <div class="slot" id="slot-secondary"><kbd id="kbd-slot-s">2</kbd><span id="slot-s-name">M45</span></div>
+        <div class="slot" id="slot-gadget"><kbd id="kbd-slot-g">G</kbd><span id="slot-g-name">M120</span><b id="slot-g-cnt">3</b></div>
+        <div class="slot" id="slot-throw"><kbd id="kbd-slot-t">4</kbd><span id="slot-t-name">FLASH</span><b id="slot-t-cnt">2</b></div>
+        <div class="slot hidden" id="slot-reinf"><kbd id="kbd-slot-r">F</kbd><span>RENFORT</span><b id="slot-r-cnt">2</b></div>
+        <div class="slot" id="slot-drone"><kbd id="kbd-slot-d">X</kbd><span>DRONE</span></div>
       </div>
     </div>
 
@@ -146,8 +159,53 @@
       <div class="radar-label" id="radar-map-name">RADAR · ALPINE CHALET</div>
     </div>
 
-    <!-- FPS & Online Ping -->
+    <!-- FPS & Online Ping & Active Input Mode -->
     <div id="hud-fps"></div>
+
+    <!-- PRO MOBILE MULTI-TOUCH FPS CONTROLS OVERLAY -->
+    <div id="touch-hud" class="hidden">
+      <!-- Touch Look & Dynamic Joystick Zones -->
+      <div id="touch-joy-zone">
+        <div id="touch-joy-base">
+          <div id="touch-sprint-lock">⚡ SPRINT</div>
+          <div id="touch-joy-knob"></div>
+        </div>
+      </div>
+      <div id="touch-look-zone"></div>
+
+      <!-- Top-Right Mobile Utility Bar -->
+      <div class="touch-util-bar">
+        <button class="tb-mini" id="tb-fullscreen" aria-label="Plein écran">⛶</button>
+        <button class="tb-mini" id="tb-scores" aria-label="Scores">≡</button>
+        <button class="tb-mini" id="tb-pause" aria-label="Pause">❚❚</button>
+      </div>
+
+      <!-- Left Claw-Grip Fire + Tactical Lean Strip -->
+      <button class="tb-btn tb-fire-aux" id="tb-fire-l" aria-label="Tir gauche">TIR</button>
+      <div class="touch-lean-strip">
+        <button class="tb-pill" id="tb-lean-l" aria-label="Pencher gauche">↖</button>
+        <button class="tb-pill" id="tb-lean-r" aria-label="Pencher droite">↗</button>
+        <button class="tb-pill" id="tb-drone" aria-label="Drone">DRONE</button>
+        <button class="tb-pill" id="tb-ping" aria-label="Ping">PING</button>
+        <button class="tb-pill" id="tb-light" aria-label="Lampe">☀</button>
+      </div>
+
+      <!-- Dynamic Context Action Button (Bomb Plant/Defuse, Reinforce Wall, Rappel, Skip Prep) -->
+      <button class="tb-context hidden" id="tb-context">INTERAGIR</button>
+
+      <!-- Right Thumb Combat Cluster -->
+      <div class="touch-right-cluster">
+        <button class="tb-btn tb-ads" id="tb-ads">VISER</button>
+        <button class="tb-btn tb-fire-main" id="tb-fire-r">TIR</button>
+        <button class="tb-btn tb-action tb-jump" id="tb-jump">SAUT</button>
+        <button class="tb-btn tb-action tb-crouch" id="tb-crouch">BAISS.</button>
+        <button class="tb-btn tb-action tb-reload" id="tb-reload">↻</button>
+        <button class="tb-btn tb-action tb-melee" id="tb-melee">MÊLÉE</button>
+        <button class="tb-btn tb-action tb-swap" id="tb-swap">ARME</button>
+        <button class="tb-btn tb-equip tb-gadget" id="tb-gadget">GAD<b id="tb-gadget-cnt">3</b></button>
+        <button class="tb-btn tb-equip tb-grenade" id="tb-grenade">GRN<b id="tb-grenade-cnt">2</b></button>
+      </div>
+    </div>
 
     <!-- Respawn Overlay -->
     <div id="respawn-overlay" class="hidden">
@@ -159,7 +217,7 @@
       </div>
     </div>
 
-    <!-- Scoreboard (Tab) -->
+    <!-- Scoreboard (Tab / Touchpad) -->
     <div id="scoreboard" class="hidden">
       <div class="sb-header">
         <div id="sb-map-title">BREACH // ZERO — ALPINE CHALET</div>
@@ -178,29 +236,29 @@
     </div>
   </div>
 
-  <!-- CLICK TO LOCK OVERLAY -->
+  <!-- CLICK TO LOCK OVERLAY (PC KBM ONLY) -->
   <div id="lock-overlay" class="hidden">
     <div class="lock-box">
       <div class="lock-title">CLIQUEZ POUR REPRENDRE LE CONTRÔLE</div>
-      <div class="lock-sub">ÉCHAP : PAUSE · TAB : SCORES · F1-F4 : RADIO ESCOUADE · F5 : PASSER PRÉPA</div>
+      <div class="lock-sub">ÉCHAP : PAUSE · TAB : SCORES · I : INSPECTER ARME · C EN SPRINT : GLISSADE · DUALSHOCK SUPPORTÉE</div>
     </div>
   </div>
 
   <!-- LOADING SCREEN -->
   <div id="loading-screen">
     <div class="ld-brand">BREACH<span>//</span>ZERO</div>
-    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V3.1 APEX...</div>
+    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V4.0 VANGUARD...</div>
     <div class="ld-bar"><div class="ld-bar-fill" id="loading-fill"></div></div>
   </div>
 
-  <!-- AAA COMMAND HUB V3.1 (REFINED MODERN TACTICAL UI) -->
+  <!-- AAA COMMAND HUB V4.0 (DESKTOP + MOBILE + DUALSHOCK RESPONSIVE) -->
   <div id="main-menu" class="screen hub-shell hidden">
     <!-- TOP NAVIGATION BAR -->
     <header id="hub-topbar">
       <div class="hub-brand">
         <span class="hub-mark" aria-hidden="true"></span>
         <div class="hub-logo">BREACH<span>//</span>ZERO</div>
-        <span class="hub-ver">3.1</span>
+        <span class="hub-ver">4.0</span>
       </div>
 
       <nav class="hub-nav" id="hub-nav">
@@ -212,6 +270,10 @@
       </nav>
 
       <div class="hub-right">
+        <div class="pad-chip hidden" id="hub-pad-chip" title="Manette connectée">
+          <span class="pad-dot"></span>
+          <span id="hub-pad-label">DualShock PS4</span>
+        </div>
         <div class="rank-chip" id="hub-rank-chip">
           <span class="rk-lvl" id="hub-lvl">Niv. 1</span>
           <span class="rk-dot">·</span>
@@ -299,7 +361,7 @@
         </div>
       </section>
 
-      <!-- TAB 2: ARMURERIE & GUNSMITH 3D (ZERO-SCROLL ERGONOMIC STUDIO) -->
+      <!-- TAB 2: ARMURERIE & GUNSMITH 3D (SCULPTED STUDIO) -->
       <section class="tab-panel" id="tab-armory">
         <aside class="armory-panel">
           <div class="loadout-tabs-clean" id="armory-loadout-tabs"></div>
@@ -368,7 +430,7 @@
 
         <!-- Clean Right Studio Overlay -->
         <div class="armory-stage-overlay">
-          <div class="stage-hint">Glisser pour pivoter l'arme 3D</div>
+          <div class="stage-hint">Glisser ou stick droit pour pivoter l'arme 3D</div>
           <div class="weapon-specs-card">
             <div class="ws-head">
               <div>
@@ -411,7 +473,7 @@
             <div class="sheet-head compact">
               <div>
                 <h2>Multijoueur en ligne</h2>
-                <p class="sheet-sub">Connexion directe P2P WebRTC · cross-play .exe et navigateur</p>
+                <p class="sheet-sub">Connexion directe P2P WebRTC · cross-play PC, Mobile et Manette</p>
               </div>
             </div>
 
@@ -501,22 +563,23 @@
 
   <!-- SETTINGS MODAL (ACCESSIBLE FROM HUB ⚙ AND PAUSE MENU) -->
   <div id="settings-modal" class="screen modal hidden">
-    <div class="modal-card wide clean-modal">
+    <div class="modal-card wide clean-modal settings-modal-scroll">
       <div class="modal-head-row">
         <div>
           <h2>Paramètres</h2>
-          <p class="sheet-sub">Audio, sensibilité, graphismes et réticule</p>
+          <p class="sheet-sub">Audio, graphismes, souris, manette DualShock et mobile tactile</p>
         </div>
         <button class="icon-btn" id="btn-settings-close" aria-label="Fermer">✕</button>
       </div>
       <div class="settings-list">
+        <div class="settings-section-lbl">Général &amp; Graphismes</div>
         <div class="setting-row">
-          <span>Sensibilité souris</span>
-          <div class="ctrl"><input type="range" id="cfg-sens" min="0.2" max="2.5" step="0.05" /><b id="val-sens">1.00</b></div>
-        </div>
-        <div class="setting-row">
-          <span>Sensibilité visée (ADS)</span>
-          <div class="ctrl"><input type="range" id="cfg-ads" min="0.2" max="1.2" step="0.05" /><b id="val-ads">0.60</b></div>
+          <span>Qualité graphique</span>
+          <div class="seg-clean" id="cfg-qual">
+            <button class="seg" data-v="0">Mobile / Perf</button>
+            <button class="seg" data-v="1">Élevé</button>
+            <button class="seg active" data-v="2">Ultra</button>
+          </div>
         </div>
         <div class="setting-row">
           <span>Champ de vision (FOV)</span>
@@ -527,16 +590,22 @@
           <div class="ctrl"><input type="range" id="cfg-vol" min="0" max="1" step="0.05" /><b id="val-vol">80%</b></div>
         </div>
         <div class="setting-row">
-          <span>Qualité graphique</span>
-          <div class="seg-clean" id="cfg-qual">
-            <button class="seg" data-v="0">Perf</button>
-            <button class="seg" data-v="1">Élevé</button>
-            <button class="seg active" data-v="2">Ultra</button>
-          </div>
-        </div>
-        <div class="setting-row">
           <span>Couleur du réticule</span>
           <div class="camo-dots" id="cfg-xhair-color"></div>
+        </div>
+        <div class="setting-row">
+          <span>Afficher FPS &amp; Ping</span>
+          <input type="checkbox" id="cfg-fps" />
+        </div>
+
+        <div class="settings-section-lbl">Souris &amp; Clavier</div>
+        <div class="setting-row">
+          <span>Sensibilité souris</span>
+          <div class="ctrl"><input type="range" id="cfg-sens" min="0.2" max="2.5" step="0.05" /><b id="val-sens">1.00</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Sensibilité visée (ADS)</span>
+          <div class="ctrl"><input type="range" id="cfg-ads" min="0.2" max="1.2" step="0.05" /><b id="val-ads">0.60</b></div>
         </div>
         <div class="setting-row">
           <span>Clavier</span>
@@ -553,9 +622,43 @@
           <span>Inverser l'axe vertical</span>
           <input type="checkbox" id="cfg-inv-y" />
         </div>
+
+        <div class="settings-section-lbl">Manette DualShock &amp; Mobile Tactile</div>
         <div class="setting-row">
-          <span>Afficher FPS &amp; Ping</span>
-          <input type="checkbox" id="cfg-fps" />
+          <span>État manette</span>
+          <span class="pad-status-inline" id="cfg-pad-status">Aucune manette détectée (branchez USB ou Bluetooth)</span>
+        </div>
+        <div class="setting-row">
+          <span>Sensibilité manette (sticks)</span>
+          <div class="ctrl"><input type="range" id="cfg-pad-sens" min="0.3" max="2.5" step="0.05" /><b id="val-pad-sens">1.00</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Zone morte sticks (deadzone)</span>
+          <div class="ctrl"><input type="range" id="cfg-pad-dz" min="0.05" max="0.30" step="0.01" /><b id="val-pad-dz">0.13</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Vibrations DualShock (Dual-Rumble)</span>
+          <input type="checkbox" id="cfg-pad-vib" checked />
+        </div>
+        <div class="setting-row">
+          <span>Aide à la visée (Manette &amp; Mobile)</span>
+          <input type="checkbox" id="cfg-aim-assist" checked />
+        </div>
+        <div class="setting-row">
+          <span>Commandes tactiles mobile</span>
+          <div class="seg-clean" id="cfg-touch-mode">
+            <button class="seg active" data-v="auto">Auto</button>
+            <button class="seg" data-v="on">Actif</button>
+            <button class="seg" data-v="off">Off</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>Sensibilité tactile / gyroscope</span>
+          <div class="ctrl"><input type="range" id="cfg-touch-sens" min="0.3" max="2.5" step="0.05" /><b id="val-touch-sens">1.00</b></div>
+        </div>
+        <div class="setting-row">
+          <span>Visée Gyroscope (smartphone)</span>
+          <input type="checkbox" id="cfg-gyro" />
         </div>
       </div>
       <div class="modal-footer">
@@ -579,43 +682,79 @@
     </div>
   </div>
 
-  <!-- CONTROLS MODAL -->
+  <!-- CONTROLS MODAL (3 TABS: KBM / DUALSHOCK / MOBILE) -->
   <div id="controls-modal" class="screen modal hidden">
-    <div class="modal-card wide">
-      <h2>CONTRÔLES TACTIQUES</h2>
-      <div class="controls-grid">
+    <div class="modal-card wide clean-modal">
+      <div class="modal-head-row">
+        <div>
+          <h2>Contrôles tactiques</h2>
+          <p class="sheet-sub">Clavier/Souris, Manette DualShock PS4/PS5 et Mobile Tactile</p>
+        </div>
+        <button class="icon-btn" id="btn-controls-x" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="seg-clean full controls-tab-bar" id="controls-tab-bar">
+        <button class="seg active" data-ctab="kbm">Clavier / Souris</button>
+        <button class="seg" data-ctab="pad">DualShock PS4 / PS5</button>
+        <button class="seg" data-ctab="touch">Mobile Tactile</button>
+      </div>
+
+      <div class="controls-grid" id="ctab-kbm">
         <kbd>Z Q S D / W A S D</kbd><span>Déplacement</span>
         <kbd>A / E (ou Q / E)</kbd><span>Se pencher gauche / droite (Leaning R6)</span>
-        <kbd>Maj / C / Espace</kbd><span>Sprinter / S'accroupir / Sauter</span>
+        <kbd>Maj / C / Espace</kbd><span>Sprinter / S'accroupir (Glissade en sprint) / Sauter</span>
         <kbd>Clic Gauche / Droit</kbd><span>Tirer / Visée optique (Holo, ACOG, Thermique FLIR)</span>
-        <kbd>R / 1 / 2</kbd><span>Recharger / Arme Principale / Secondaire</span>
-        <kbd>V / G / 4</kbd><span>Mêlée / Gadget Opérateur (Thermite, Capteur, Mine, Adrénaline...) / Grenade</span>
-        <kbd>F</kbd><span>Poser ou Désamorcer Bombe · Renforcer Mur (Défense) · Rappel façade</span>
-        <kbd>X / L / T</kbd><span>Drone Sonar / Lampe Torche / Ping d'Escouade</span>
-        <kbd>F1 · F2 · F3 · F4</kbd><span>Radio tactique rapide (Brèche / Aide / Objectif / Bien joué)</span>
-        <kbd>F5</kbd><span>Passer la phase de préparation (Mode Bombe)</span>
-        <kbd>Tab / Échap / F11</kbd><span>Tableau des scores / Pause / Plein écran</span>
+        <kbd>R / 1 / 2 / I</kbd><span>Recharger / Arme Principale / Secondaire / Inspecter l'arme</span>
+        <kbd>V / G / 4</kbd><span>Mêlée / Gadget Opérateur / Grenade tactique</span>
+        <kbd>F</kbd><span>Poser ou Désamorcer Bombe · Renforcer Mur · Rappel façade</span>
+        <kbd>X / L / T</kbd><span>Drone Sonar (passe sous les portes) / Lampe / Ping Escouade</span>
+        <kbd>F1 · F2 · F3 · F4 / F5</kbd><span>Radio tactique rapide / Passer phase préparation (Bombe)</span>
+        <kbd>Tab / Échap / F11</kbd><span>Scores / Pause / Plein écran</span>
       </div>
+
+      <div class="controls-grid hidden" id="ctab-pad">
+        <kbd>Stick G / Stick D</kbd><span>Déplacement 360° / Visée précise (avec Aide à la visée)</span>
+        <kbd>R2 / L2</kbd><span>Tirer (ou Sonar en Drone) / Visée optique ADS</span>
+        <kbd>L3 / R3 (en Visée L2)</kbd><span>Se pencher gauche / droite (exactement comme R6 Siege !)</span>
+        <kbd>L3 / R3 (au jugé)</kbd><span>Sprint / Coup de mêlée tactique</span>
+        <kbd>✕ (Croix) / ○ (Rond)</kbd><span>Sauter (ou Drone) / S'accroupir ou Glissade tactique</span>
+        <kbd>□ (Carré)</kbd><span>Appui court : Recharger · Maintien : Bombe / Renfort / Rappel</span>
+        <kbd>△ (Triangle)</kbd><span>Changer d'arme (Principale / Secondaire)</span>
+        <kbd>R1 / L1</kbd><span>Gadget Opérateur / Lancer Grenade (Onglets dans le menu)</span>
+        <kbd>Croix directionnelle</kbd><span>Haut : Ping · Droite : Drone · Gauche : Lampe · Bas : Radio / Prépa</span>
+        <kbd>OPTIONS / PAVÉ TACTILE</kbd><span>Pause (ou Déployer) / Tableau des scores</span>
+      </div>
+
+      <div class="controls-grid hidden" id="ctab-touch">
+        <kbd>Moitié gauche</kbd><span>Joystick dynamique flottant (pousser à fond en haut : Auto-Sprint ⚡)</span>
+        <kbd>Moitié droite</kbd><span>Glisser pour viser librement (multi-touch 4 doigts compatible)</span>
+        <kbd>TIR (droite &amp; gauche)</kbd><span>Tirer tout en glissant le pouce pour suivre la cible</span>
+        <kbd>VISER / ↖ ↗</kbd><span>Bascule visée optique ADS et Leaning gauche / droite</span>
+        <kbd>BAISS. / SAUT / ↻</kbd><span>S'accroupir (Glissade en sprint) / Sauter / Recharger</span>
+        <kbd>Bouton doré contextuel</kbd><span>Apparaît près de la Bombe, d'un mur à renforcer ou d'un rappel</span>
+        <kbd>Gyroscope (option)</kbd><span>Activable dans Paramètres pour viser en inclinant le téléphone</span>
+      </div>
+
       <div class="modal-footer">
-        <button class="btn-primary-cta" id="btn-controls-close">FERMER</button>
+        <button class="btn-deploy-main full" id="btn-controls-close">Fermer</button>
       </div>
     </div>
   </div>
 
   <!-- MATCH END OVERLAY -->
   <div id="match-end" class="screen modal hidden">
-    <div class="modal-card wide center-card">
+    <div class="modal-card wide center-card clean-modal">
       <div class="end-tag" id="end-mode-tag">PARTIE TERMINÉE</div>
       <h2 class="end-title" id="end-title">VICTOIRE</h2>
       <div class="end-scores">
         <span class="alpha-c">ALPHA <b id="end-score-a">0</b></span>
-        <span class="vs">—</span>
+        <span class="vs">·</span>
         <span class="bravo-c"><b id="end-score-b">0</b> BRAVO</span>
       </div>
       <div class="end-stats" id="end-stats"></div>
       <div class="modal-footer row-btns">
-        <button class="btn-primary-cta" id="btn-end-replay">REJOUER</button>
-        <button class="btn-secondary" id="btn-end-menu">RETOUR AU HUB</button>
+        <button class="btn-deploy-main full" id="btn-end-replay">Rejouer</button>
+        <button class="btn-subtle full" id="btn-end-menu">Retour au hub</button>
       </div>
     </div>
   </div>

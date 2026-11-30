@@ -33,14 +33,14 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
   ctx.addPBRBox(-36, 2.0, 0, 0.8, 4.0, 70, 'stone_tile', 4.0, 'concrete');
   ctx.addPBRBox(36, 2.0, 0, 0.8, 4.0, 70, 'stone_tile', 4.0, 'concrete');
 
-  // South Chalet Front Timber Terrace & Columns
+  // South Chalet Front Timber Terrace & Cylindrical Rustic Log Columns
   ctx.addPBRBox(0, -0.04, 13.0, 9.6, 0.24, 4.0, 'wood', 2.4, 'wood');
   for (const cx of [-4.2, -1.8, 1.8, 4.2]) {
-    ctx.addPBRBox(cx, 1.9, 14.5, 0.36, 3.8, 0.36, 'bark', 2.0, 'wood');
+    ctx.addColumn(cx, 0.0, 14.5, 0.22, 3.85, 'bark', 'wood');
   }
-  ctx.addPBRBox(0, 3.92, 13.0, 10.2, 0.32, 4.4, 'snow', 2.5, 'concrete');
+  ctx.addPBRBox(0, 3.92, 13.0, 10.4, 0.34, 4.5, 'snow', 2.5, 'concrete');
 
-  // Warm Alpine Floodlights + Snowy Patrol Vans
+  // Warm Alpine Floodlights + Sculpted Snowy SWAT Patrol Vehicles
   ctx.addFloodlightTower(-17, 19, -3, 11, 7.6, true, true);
   ctx.addFloodlightTower(17, 19, 3, 11, 7.6, false, true);
   ctx.addFloodlightTower(-14, -22, -4, -11, 7.6, true, false);
@@ -49,20 +49,24 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
   ctx.addArmoredVan(-12.5, 0, 21.0, 0.2);
   ctx.addArmoredVan(13.0, 0, -21.5, Math.PI - 0.16);
 
-  // Exterior Stacked Firewood & Stone Cover
-  for (const [bx, bz, bw, bd] of [
-    [-4.5, 19.0, 3.6, 0.9],
-    [5.5, 19.5, 3.6, 0.9],
-    [0.5, 24.0, 4.2, 0.9],
-    [5.0, -19.5, 3.8, 0.9],
-    [-12.5, -18.5, 3.6, 0.9],
-    [-21.5, 4.0, 0.9, 4.0],
-    [-21.0, -6.0, 0.9, 3.6],
-    [21.5, 3.5, 0.9, 4.0],
-    [21.0, -6.0, 0.9, 3.6]
-  ]) {
-    ctx.addPBRBox(bx, 0.56, bz, bw, 1.12, bd, 'bark', 2.0, 'wood');
+  // Exterior Cylindrical Stacked Firewood Piles & Sculpted Snow-Capped Boulders!
+  for (const [bx, bz, len, axis] of [
+    [-4.5, 19.0, 3.6, 'x'],
+    [5.5, 19.5, 3.6, 'x'],
+    [0.5, 24.0, 4.2, 'x'],
+    [5.0, -19.5, 3.8, 'x'],
+    [-12.5, -18.5, 3.6, 'x'],
+    [-21.5, 4.0, 4.0, 'z'],
+    [-21.0, -6.0, 3.6, 'z'],
+    [21.5, 3.5, 4.0, 'z'],
+    [21.0, -6.0, 3.6, 'z']
+  ] as [number, number, number, 'x' | 'z'][]) {
+    ctx.addLogPile(bx, 0, bz, len, axis);
   }
+  ctx.addOrganicBoulder(-26.5, 0, 16.0, 2.0, true);
+  ctx.addOrganicBoulder(26.0, 0, 14.5, 1.8, true);
+  ctx.addOrganicBoulder(24.5, 0, -18.0, 2.2, true);
+  ctx.addOrganicBoulder(-25.5, 0, -14.0, 1.7, true);
 
   // --- 2. BASEMENT — SNOWMOBILE GARAGE & WINE CELLAR (Y = -3.8) ---
   const bY = -3.8;
@@ -94,7 +98,7 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
   ctx.addArmoredVan(-8.8, bY, -3.5, 0);
   ctx.addPBRBox(6.2, bY + 0.75, -5.5, 3.4, 1.5, 1.3, 'wood', 1.8, 'wood');
   ctx.addPBRBox(6.2, bY + 0.75, 4.8, 3.4, 1.5, 1.3, 'wood', 1.8, 'wood');
-  ctx.addStaticBox(-3.5, bY + 0.6, 6.2, 2.2, 1.2, 1.6, ctx.mats.special.tacticalCrate, 'metal');
+  ctx.addTacticalCrate(-3.5, bY, 6.2, 2.2, 1.2, 1.6);
 
   ctx.destruction.addDestructibleLight('lt_ch_b1', -6.5, bY + 3.55, 2.0, 0xcbe8ff, 9.5, 16, 1.8);
   ctx.destruction.addDestructibleLight('lt_ch_b2', -6.5, bY + 3.55, -5.5, 0xcbe8ff, 8.5, 15, 1.8);
@@ -155,12 +159,13 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
 
   // --- 4. FIRST FLOOR — MASTER SUITE & LIBRARY MEZZANINE (Y = 4.0) ---
   const f1 = 4.0;
-  // Cutouts for West Stairs (X ∈ [-13.8, -10.0], Z ∈ [-2.0, 6.8]) + Master Hatch (-5.0, -4.0) + Fireplace Atrium Overlook (X[-3..+3], Z[0..5.2])
-  ctx.addPBRBox(-11.9, f1 - 0.15, -6.5, 4.2, 0.3, 9.0, 'parquet', 2.8, 'wood', { castShadow: false });
-  ctx.addPBRBox(-11.9, f1 - 0.15, 8.9, 4.2, 0.3, 4.2, 'parquet', 2.8, 'wood', { castShadow: false });
+  // Cutouts: West Stairs (X ∈ [-14.0, -10.0], Z ∈ [-2.0, 6.8]) + Master Hatch (-5.0, -4.0) + Fireplace Atrium (X[-3..+3], Z[0..5.2])
+  // Fixed V4: sealed missing north-central slab behind fireplace (X[0..3], Z[-11..0]) & eliminated Z-fighting at X=-10!
+  ctx.addPBRBox(-12.0, f1 - 0.15, -6.5, 4.0, 0.3, 9.0, 'parquet', 2.8, 'wood', { castShadow: false });
+  ctx.addPBRBox(-12.0, f1 - 0.15, 8.9, 4.0, 0.3, 4.2, 'parquet', 2.8, 'wood', { castShadow: false });
   ctx.addPBRBox(-6.5, f1 - 0.15, 5.5, 7.0, 0.3, 11.0, 'carpet', 2.8, 'wood', { color: 0x3b444f, castShadow: false });
   ctx.addPBRBox(-8.05, f1 - 0.15, -5.5, 3.9, 0.3, 11.0, 'parquet', 2.8, 'wood', { castShadow: false });
-  ctx.addPBRBox(-1.95, f1 - 0.15, -5.5, 3.9, 0.3, 11.0, 'parquet', 2.8, 'wood', { castShadow: false });
+  ctx.addPBRBox(-0.45, f1 - 0.15, -5.5, 6.9, 0.3, 11.0, 'parquet', 2.8, 'wood', { castShadow: false });
   ctx.addPBRBox(-5.0, f1 - 0.15, -8.05, 2.2, 0.3, 5.9, 'parquet', 2.8, 'wood', { castShadow: false });
   ctx.addPBRBox(-5.0, f1 - 0.15, -1.45, 2.2, 0.3, 2.9, 'parquet', 2.8, 'wood', { castShadow: false });
   // East Wing full floor + South Balcony Bridge across Atrium
@@ -202,25 +207,17 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
   ctx.destruction.addDestructibleLight('lt_ch_f1_l', 8.0, f1 + 3.65, -4.5, 0xcbe8ff, 11.0, 17, 1.8);
   ctx.destruction.addDestructibleLight('lt_ch_f1_s', 7.5, f1 + 3.65, 6.0, 0xffe0b2, 9.5, 16, 1.6);
 
-  // --- 5. PITCHED SNOW-CAPPED ALPINE CHALET ROOF, CHIMNEY & EXPOSED TIMBER BEAMS ---
-  ctx.addPBRBox(0, f1 + 4.1, 0, 31.2, 0.45, 25.0, 'snow', 4.5, 'concrete');
-  // Stepped pitched alpine A-frame chalet roof tiers!
-  ctx.addPBRBox(0, f1 + 4.7, 0, 27.0, 0.85, 20.5, 'wood', 3.5, 'wood', { withCollider: false });
-  ctx.addPBRBox(0, f1 + 5.2, 0, 27.6, 0.35, 21.0, 'snow', 4.0, 'concrete', { withCollider: false });
-  ctx.addPBRBox(0, f1 + 5.8, 0, 21.0, 0.9, 15.0, 'wood', 3.2, 'wood', { withCollider: false });
-  ctx.addPBRBox(0, f1 + 6.32, 0, 21.6, 0.35, 15.6, 'snow', 3.8, 'concrete', { withCollider: false });
-  ctx.addPBRBox(0, f1 + 6.85, 0, 14.0, 0.8, 9.0, 'snow', 3.2, 'concrete', { withCollider: false });
-  // Protruding Stone Fireplace Chimney Stack!
-  ctx.addPBRBox(0, f1 + 6.8, -1.8, 2.4, 4.6, 1.8, 'stone_tile', 2.2, 'concrete', { withCollider: false });
+  // --- 5. TRUE PITCHED SNOW-CAPPED ALPINE A-FRAME CHALET ROOF, CHIMNEY & EXPOSED TIMBER BEAMS ---
+  ctx.addPitchedChaletRoof(f1 + 3.95, 32.0, 25.8, 5.5, -1.8);
   for (const zb of [-6.0, 0.0, 6.0]) {
     ctx.addStaticBox(0, 3.72, zb, 27.2, 0.24, 0.3, ctx.mats.special.darkFurniture, 'wood', false, false);
     ctx.addStaticBox(0, f1 + 3.72, zb, 27.2, 0.24, 0.3, ctx.mats.special.darkFurniture, 'wood', false, false);
   }
 
-  // --- 6. STAIRCASES & SNOWY GARAGE RAMP ---
-  ctx.addStaircase(-11.8, 0.0, 6.2, 3.2, 4.0, -1.6, 17, 'wood');
-  ctx.addStaircase(11.8, -3.8, -6.5, 3.2, 3.8, 1.2, 16, 'concrete');
-  ctx.addStaircase(-4.0, -3.8, -11.2, 6.0, 3.8, -20.5, 22, 'asphalt_snow');
+  // --- 6. STAIRCASES & WATERTIGHT SNOWY GARAGE RAMP ---
+  ctx.addStaircase(-12.0, 0.0, 6.8, 3.6, 4.0, -2.0, 18, 'wood');
+  ctx.addStaircase(11.9, -3.8, -7.2, 3.6, 3.8, 1.8, 18, 'concrete');
+  ctx.addStaircase(-4.0, -3.8, -11.0, 6.4, 3.8, -21.0, 22, 'asphalt_snow');
 
   // Alpine Snowy Mountain Backdrop + Drifting Snowfall!
   ctx.addSurroundingBackdrop('alpine');

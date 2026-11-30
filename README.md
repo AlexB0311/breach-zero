@@ -1,58 +1,44 @@
-# BREACH // ZERO v3.0 — Operation Apex
+# BREACH // ZERO v4.0 : Operation Vanguard
 
-FPS tactique 3D inspiré de **Rainbow Six Siege** × **Call of Duty**, construit en **TypeScript + Three.js WebGL2 (22 packs PBR photo CC0 / 88 textures, 3 HDRI dynamiques, neige, pluie, faisceaux volumétriques) + Rapier3D WASM + Armurerie Gunsmith 3D temps réel + Multijoueur Online WebRTC P2P**, jouable en **`.exe` Windows autonome** ou directement dans le navigateur.
+FPS tactique 3D inspiré de **Rainbow Six Siege** et **Call of Duty**, construit en **TypeScript + Three.js WebGL2** (22 packs PBR photo CC0 / 88 textures avec cartes AO + rugosité + métal, 3 HDRI dynamiques, neige, pluie, faisceaux volumétriques), **Rapier3D WASM**, **Armurerie Gunsmith 3D temps réel**, **Multijoueur Online WebRTC P2P**, jouable sur **PC Windows (`.exe`)**, **navigateur web**, **téléphone Android (`.apk` natif)** et **manette PlayStation DualShock 4 / DualSense**.
 
-▶ **Jouer en ligne maintenant** : https://alexb0311.github.io/breach-zero/
+▶ **Jouer en ligne** : https://alexb0311.github.io/breach-zero/
 
 ---
 
-## Nouveautés majeures v3.0 — Operation Apex
+## Nouveautés majeures v4.0 : Operation Vanguard
 
-- **Menu Command Hub AAA Multi-Onglets** : `JOUER` · `ARMURERIE & CLASSES` · `OPÉRATEURS (12)` · `MULTI EN LIGNE` · `CARRIÈRE` · `PARAMÈTRES` sur fond 3D temps réel.
-- **Armurerie Gunsmith 3D temps réel** : 5 classes personnalisables sauvegardées, **16 armes** (AR, SMG, LMG M249, DMR thermique, Shotguns, Desert Eagle .50), 5 catégories d'accessoires (Optiques dont Thermique FLIR, Bouches/Silencieux, Poignées/Laser PEQ-15, Chargeurs, **7 camouflages PBR** dont Cyber Néon & Prestige Or) avec **aperçu 3D rotatif à la souris** et barres de statistiques en direct.
-- **12 Opérateurs Spécialistes** : 6 Assaut (`VIPER`, `ANVIL`, `THERM-9`, `BREACH`, `TITAN`, `MARKSMAN`) et 6 Tactique (`SPECTER`, `MEDIC`, `PULSE-V`, `FROST-K`, `PHANTOM`, `VALKYRIE`) avec **9 gadgets uniques** dont **Charge Thermite** (perce l'acier renforcé !), **Capteur Cardiaque**, **Mine de Proximité** et **Surcharge Adrénaline**.
-- **Balistique & Traceurs réalistes** : traceurs supersoniques fins, courts et discrets (1 tir sur 3 en rafale, **0 traceur** avec silencieux), fumée de bouche et impacts circulaires radiaux.
-- **Carrière & Progression** : XP, niveaux, grades (de *Recrue* à *Légende Apex*) et statistiques persistées (Kills, K/D, Headshots, Wallbangs, Victoires, Murs détruits).
+### 1. Graphismes sculptés, plus réalistes et moins carrés
+- **Armes & mains 1ère personne sculptées** : profils biseautés `ExtrudeGeometry`, canons et silencieux tournés au tour (`LatheGeometry`), boîtiers arrondis (`RoundedBoxGeometry`), silhouettes distinctes pour chaque famille (AK-12 à chargeur banane et tube gaz, KRISS Vector inclinée, MP5 tubulaire, Bullpups L85A2/OTs-03, LMG M249 avec bande de cartouches, pompes rainurés, Desert Eagle .50), optiques vitrées anti-reflets, flash de bouche en étoile multi-plans, mains gantées anatomiques avec montre tactique et inspection d'arme (`I`).
+- **Opérateurs anatomiques** : membres articulés en capsules, genouillères, bottes, gilet porte-plaques Crye JPC, sac dorsal, radio, casque Ops-Core FAST, casque ComTac, lunettes de vision nocturne 4 tubes GPNVG-18, animations de respiration, recul d'impact et chute.
+- **Décors & véhicules réalistes** : chaîne de montagnes alpines organique à 360 degrés (zéro cônes), sapins multi-étages enneigés, toit en pente à pignons sur Alpine Chalet, fourgons blindés SWAT BearCat à gyrophares clignotants, rames de métro à toit voûté et phares LED ronds, canapés moelleux à coussins arrondis, cheminée animée, cuves bio-lab à bulles montantes, colonnes cylindriques, barrières Jersey inclinées, débris facettés et ondes de choc.
+- **Rendu PBR amélioré** : utilisation complète des cartes Poly Haven `arm.jpg` (AO + rugosité + métal), micro-reliefs procéduraux sur métal/polymère/tissu, matériaux `MeshPhysicalMaterial` vernis, mapping UV monde 6 faces anti-étirement et filtre de netteté CAS.
+
+### 2. Manette PlayStation DualShock 4 / DualSense native
+- Détection automatique USB et Bluetooth via l'API Gamepad HTML5 avec badge de connexion et glyphes PlayStation en direct sur le HUD (`✕ ○ □ △`, `L1 R1 L2 R2`, `L3 R3`, `OPTIONS`, `TOUCHPAD`).
+- Inclinaison R6 Siege au stick (`L3` / `R3` en visée ADS), glissade tactique (`○` en sprint), navigation dans les menus, rotation 3D de l'Armurerie au stick droit, vibrations double moteur et aide à la visée intelligente (avec vérif ligne de vue).
+
+### 3. Compatible Mobile & APK Android natif
+- **HUD multi-touch FPS** : joystick flottant gauche avec verrouillage auto-sprint, visée tactile sur la moitié droite, gâchette de tir avec suivi de visée, tir auxiliaire gauche (prise claw), boutons ADS, inclinaison, saut, accroupir/glissade, recharge, mêlée, gadget, grenade, drone, ping, lampe, bouton contextuel doré dynamique et visée gyroscope optionnelle.
+- **Menus et Armurerie responsives** : rotation tactile + pincement zoom 3D dans l'Armurerie, marges `env(safe-area-inset-*)` et wrapper Android 15+ conforme Edge-to-Edge (`FrameLayout` parent pour `systemBars`, `displayCutout` et `ime`).
+
+### 4. Corrections de bugs & cohérence des cartes
+- **Sous-sols sans sol blanc** : remplacement du plan de sol extérieur plein à `Y = -0.45` par une jupe périphérique autour du bâtiment (plus aucun sol blanc ne traverse la rampe ou les escaliers du sous-sol).
+- **Drones sous les portes** : ouverture inférieure de `0.34 m` sur toutes les barricades de portes et garages au niveau du sol pour laisser passer les drones de reconnaissance tout en bloquant les joueurs.
+- **Drone anti-passage sous le bâtiment** : apparition sécurisée par raycast face aux murs, glissement mural à 3 capteurs, montée précise des marches d'escalier, balayage vertical anti-tunneling et filet de sécurité `minFloorY`.
+- **Corrections géométriques des cartes** : dalle manquante comblée au 1er étage d'Alpine Chalet derrière la cheminée, fin du Z-fighting sur l'escalier Ouest et la trappe CEO de Citadel Bank, trou en haut de l'escalier de Citadel Bank comblé, fosses corrigées autour de la trappe Dispatch sur Port Kraken, et suppression de l'étirement de textures.
 
 ---
 
 ## 5 Cartes Tactiques Multi-Niveaux
+- **Alpine Chalet** : Chalet 3 étages sous neige, montagnes organiques, cheminée, cave à vin, garage.
+- **Metro // Labs** : Terminal souterrain avec 2 rames traversables, labo bio-confinement et passerelle vitrée.
+- **Villa Kilo** : Maison 3 étages sous pluie crépusculaire.
+- **Citadel Bank** : Grand Atrium marbre, mezzanine exécutive et salle des coffres.
+- **Port Kraken** : Terminal portuaire à conteneurs traversables et tour Dispatch.
 
-- **ALPINE CHALET** *(NEW · R6 Chalet)* : Chalet alpin 3 étages sous chutes de neige et montagnes enneigées — Cheminée centrale en pierre embrasée, Bar, Cave à vin, Garage motoneige, Suite Master et mezzanine vitrée.
-- **METRO // LABS** *(NEW · Labs CQB)* : Terminal de métro souterrain à **2 rames traversables** aux vitres brisables, **Labo Bio-Confinement** aux cuves cyan lumineuses et passerelle de contrôle panoramique.
-- **VILLA KILO** *(R6 House)* : Maison 3 étages (Garage sous-sol, Salon/Cuisine RDC, Chambre/Bureau Ops 1er étage) sous pluie crépusculaire.
-- **CITADEL BANK** *(R6 Bank)* : Grand Atrium marbre, guichets vitrés, Mezzanine exécutive et Salle des Coffres aux lingots d'or.
-- **PORT KRAKEN** *(Cargo CQB)* : Terminal portuaire à conteneurs traversables, passerelle aérienne et tour Dispatch.
-
-## 6 Modes de Jeu (Solo + Bots IA ou Online P2P)
-
-- **Point Stratégique (Hardpoint — NEW)** : Zone lumineuse rotative toutes les 45 s (alerte 10 s avant), premier à 150 pts.
-- **Jeu d'Armes (Gun Game FFA — NEW)** : Chacun pour soi ! 12 armes à enchaîner de la R4-C jusqu'au Desert Eagle .50.
-- **Bombe (R6 Siege — Attaque / Défense)** : Phase de préparation (Drone Recon / Renforts acier `[F]`), 1 vie par manche, pose/désamorçage 40 s, premier à 3 manches.
-- **Capture de Drapeau (CTF COD)** : Drapeaux 3D animés, premier à 3 captures.
-- **Conquête de Zone (Domination COD × R6)** : 3 zones multi-étages A/B/C, premier à 200 pts.
-- **Match à Mort par Équipe (TDM)** : 3v3 / 4v4 / 5v5, premier à 35 kills.
-
-## Multijoueur En Ligne (WebRTC P2P — Zéro Serveur)
-
-Onglet dédié **MULTI EN LIGNE** :
-- Création de salon avec code court `BZ-XXXX`, changement d'équipe Alpha/Bravo, **chat radio de salon & en jeu**, bots IA optionnels, et synchronisation complète des positions, tirs et destructions.
-
-## Contrôles
-
-| Action | Touche |
-|---|---|
-| Déplacement | `Z Q S D` (AZERTY) ou `W A S D` (QWERTY) |
-| Se pencher (Leaning R6) | `A` / `E` (AZERTY) ou `Q` / `E` (QWERTY) |
-| Sprinter / S'accroupir / Sauter | `Maj` / `C` ou `Ctrl` / `Espace` |
-| Tirer / Viser (ADS) | `Clic Gauche` / `Clic Droit` |
-| Recharger / Armes | `R` / `1` `2` ou Molette |
-| Mêlée / Gadget Opérateur / Grenade | `V` / `G` / `4` |
-| Bombe / Renforcer mur / Rappel | `F` |
-| Drone Sonar / Lampe / Ping Escouade | `X` / `L` / `T` (ou Clic Molette) |
-| Radio Tactique Rapide | `F1` · `F2` · `F3` · `F4` |
-| Passer phase prépa (Bombe) | `F5` |
-| Scores / Pause / Plein écran | `Tab` / `Échap` / `F11` |
+## 6 Modes de Jeu
+Point Stratégique (Hardpoint), Jeu d'Armes (Gun Game), Bombe R6 (Attaque/Défense), Capture de Drapeau (CTF), Conquête de Zone (Domination) et Match à Mort par Équipe (TDM).
 
 ---
 
@@ -60,8 +46,10 @@ Onglet dédié **MULTI EN LIGNE** :
 
 ```bash
 npm install
-npm run start       # Lance via Electron
-npm run package:win # Génère le .exe autonome dans release/BreachZero-win32-x64/
+npm run start           # Lance en mode PC via Electron
+npm run package:win     # Génère le .exe autonome dans release/BreachZero-win32-x64/
+npm run test:android    # Vérifie les règles Android 15+ de la coque mobile
+npm run package:android # Compile l'APK Android dans release/BreachZero-v4.0.0.apk
 ```
 
 ## Crédits Assets

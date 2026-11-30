@@ -67,6 +67,8 @@ export interface BuiltMap {
   snowPoints?: THREE.Points;
   flybyRadius: number;
   flybyHeight: number;
+  minFloorY: number;
+  updateAnimations: (nowSec: number) => void;
 }
 
 export class MapBuilder {
@@ -103,6 +105,8 @@ export class MapBuilder {
         ? buildPortKraken(ctx, this.nav)
         : buildVillaKilo(ctx, this.nav);
 
+    const hasBasement = mapId === 'alpine_chalet' || mapId === 'villa_kilo' || mapId === 'citadel_bank';
+
     return {
       id: mapId,
       root: ctx.root,
@@ -118,7 +122,9 @@ export class MapBuilder {
       rainLines: ctx.rainLines,
       snowPoints: ctx.snowPoints,
       flybyRadius: out.flybyRadius,
-      flybyHeight: out.flybyHeight
+      flybyHeight: out.flybyHeight,
+      minFloorY: hasBasement ? -3.8 : 0.0,
+      updateAnimations: (nowSec: number) => ctx.updateAnimations(nowSec)
     };
   }
 }
