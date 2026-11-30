@@ -9,6 +9,7 @@ import { buildCitadelBank } from './maps/buildCitadelBank';
 import { buildPortKraken } from './maps/buildPortKraken';
 import { buildAlpineChalet } from './maps/buildAlpineChalet';
 import { buildMetroLabs } from './maps/buildMetroLabs';
+import { buildHorizonOutpost } from './maps/buildHorizonOutpost';
 import { BombSite, CtfFlag, DominationZone, HardpointSpot, MapId, RappelAnchor, Team } from '../types';
 
 export interface MapMeta {
@@ -20,16 +21,22 @@ export interface MapMeta {
 
 export const MAPS: MapMeta[] = [
   {
+    id: 'horizon_outpost',
+    name: 'HORIZON OUTPOST',
+    subtitle: 'Base 108m · Héliport, Hangar 2 étages, Tour Sniper & Caserne',
+    tag: 'NEW · GRANDE CARTE'
+  },
+  {
     id: 'alpine_chalet',
     name: 'ALPINE CHALET',
     subtitle: '3 étages · Cheminée, Cave à vin, Neige alpine',
-    tag: 'NEW · R6 CHALET'
+    tag: 'R6 CHALET'
   },
   {
     id: 'metro_labs',
     name: 'METRO // LABS',
     subtitle: 'Rames de métro traversables, Labo Bio-Confinement',
-    tag: 'NEW · LABS CQB'
+    tag: 'LABS CQB'
   },
   {
     id: 'villa_kilo',
@@ -95,7 +102,9 @@ export class MapBuilder {
     this.currentRoot = ctx.root;
 
     const out =
-      mapId === 'alpine_chalet'
+      mapId === 'horizon_outpost'
+        ? buildHorizonOutpost(ctx, this.nav)
+        : mapId === 'alpine_chalet'
         ? buildAlpineChalet(ctx, this.nav)
         : mapId === 'metro_labs'
         ? buildMetroLabs(ctx, this.nav)

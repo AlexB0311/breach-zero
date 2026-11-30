@@ -92,10 +92,6 @@ export class GameModeManager {
     col.position.y = 1.4;
     grp.add(col);
 
-    this.hpLight = new THREE.PointLight(0xfacc15, 4.5, 11);
-    this.hpLight.position.y = 1.4;
-    grp.add(this.hpLight);
-
     grp.visible = false;
     scene.add(grp);
     this.hpVisualGroup = grp;

@@ -56,6 +56,20 @@ export type NetMessage =
       scores: { alpha: number; bravo: number };
       timeRemaining: number;
     }
+  | {
+      type: 'bots_sync';
+      bots: {
+        id: string;
+        name: string;
+        team: Team;
+        operatorId: string;
+        pos: [number, number, number];
+        yaw: number;
+        crouched: boolean;
+        alive: boolean;
+        hp: number;
+      }[];
+    }
   | { type: 'chat'; from: string; team: Team; text: string }
   | { type: 'ping'; ts: number }
   | { type: 'pong'; ts: number };
@@ -65,6 +79,7 @@ export interface NetworkCallbacks {
   onLobbyUpdate: (roomCode: string, mapId: MapId, mode: GameMode, fillBots: boolean, players: LobbyPlayer[]) => void;
   onStartMatch: (mapId: MapId, mode: GameMode, fillBots: boolean, players: LobbyPlayer[]) => void;
   onRemoteState: (msg: Extract<NetMessage, { type: 'player_state' }>) => void;
+  onRemoteBotsSync?: (msg: Extract<NetMessage, { type: 'bots_sync' }>) => void;
   onRemoteShot: (msg: Extract<NetMessage, { type: 'shot' }>) => void;
   onRemoteHit: (msg: Extract<NetMessage, { type: 'hit' }>) => void;
   onRemoteDestruction: (evt: DestructionNetEvent) => void;
@@ -72,7 +87,35 @@ export interface NetworkCallbacks {
   onChat: (from: string, team: Team, text: string) => void;
 }
 
-const PEER_PREFIX = 'breachzero-';
+const PEER_PREFIX = 'breachzero-v4-';
+
+const PEER_OPTIONS = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ],
+    iceCandidatePoolSize: 6
+  }
+};
 
 export class NetworkManager {
   public role: OnlineRole = 'offline';
@@ -87,33 +130,57 @@ export class NetworkManager {
   private cb: NetworkCallbacks;
 
   private hostSettings: { mapId: MapId; mode: GameMode; fillBots: boolean } = {
-    mapId: 'villa_kilo',
+    mapId: 'alpine_chalet',
     mode: 'domination',
     fillBots: true
   };
   private pingInterval: number | null = null;
+  private joinTimeout: number | null = null;
 
   constructor(cb: NetworkCallbacks) {
     this.cb = cb;
   }
 
+  /**
+   * True ONLY when an active signaling/host connection is actually open (never true after a failed join!).
+   */
   public isOnline(): boolean {
-    return this.role !== 'offline';
+    if (this.role === 'host') return Boolean(this.peer && !this.peer.destroyed && this.myPeerId);
+    if (this.role === 'client') return Boolean(this.hostConn && this.hostConn.open);
+    return false;
   }
 
-  public disconnect(): void {
+  private cleanupSocketState(): void {
     if (this.pingInterval) {
       window.clearInterval(this.pingInterval);
       this.pingInterval = null;
     }
-    this.connections.forEach((c) => c.close());
+    if (this.joinTimeout) {
+      window.clearTimeout(this.joinTimeout);
+      this.joinTimeout = null;
+    }
+    this.connections.forEach((c) => {
+      try {
+        c.close();
+      } catch {
+        // ignore
+      }
+    });
     this.connections.clear();
     if (this.hostConn) {
-      this.hostConn.close();
+      try {
+        this.hostConn.close();
+      } catch {
+        // ignore
+      }
       this.hostConn = null;
     }
     if (this.peer) {
-      this.peer.destroy();
+      try {
+        this.peer.destroy();
+      } catch {
+        // ignore
+      }
       this.peer = null;
     }
     this.role = 'offline';
@@ -121,7 +188,11 @@ export class NetworkManager {
     this.myPeerId = '';
     this.players = [];
     this.pingMs = 0;
-    this.cb.onStatus('HORS-LIGNE (SOLO / BOTS)', false);
+  }
+
+  public disconnect(statusMsg = 'HORS-LIGNE (SOLO / BOTS)'): void {
+    this.cleanupSocketState();
+    this.cb.onStatus(statusMsg, false);
   }
 
   public hostRoom(
@@ -130,9 +201,10 @@ export class NetworkManager {
     team: Team,
     mapId: MapId,
     mode: GameMode,
-    fillBots = true
+    fillBots = true,
+    retryCount = 0
   ): void {
-    this.disconnect();
+    this.cleanupSocketState();
     const digits = String(Math.floor(1000 + Math.random() * 9000));
     this.roomCode = `BZ-${digits}`;
     const peerId = `${PEER_PREFIX}${digits}`;
@@ -140,7 +212,7 @@ export class NetworkManager {
     this.hostSettings = { mapId, mode, fillBots };
     this.cb.onStatus(`CRÉATION DU SALON ${this.roomCode}...`, false);
 
-    this.peer = new Peer(peerId, { debug: 0 });
+    this.peer = new Peer(peerId, PEER_OPTIONS);
 
     this.peer.on('open', (id) => {
       this.myPeerId = id;
@@ -154,7 +226,7 @@ export class NetworkManager {
           pingMs: 0
         }
       ];
-      this.cb.onStatus(`SALON OUVERT : ${this.roomCode} (EN ATTENTE DE JOUEURS)`, true);
+      this.cb.onStatus(`SALON OUVERT : ${this.roomCode} (PARTAGEZ CE CODE)`, true);
       this.emitLobbyUpdate();
     });
 
@@ -162,33 +234,62 @@ export class NetworkManager {
       this.bindHostConnection(conn);
     });
 
+    this.peer.on('disconnected', () => {
+      if (this.peer && !this.peer.destroyed) {
+        try {
+          this.peer.reconnect();
+        } catch {
+          // ignore
+        }
+      }
+    });
+
     this.peer.on('error', (err) => {
-      this.cb.onStatus(`ERREUR RÉSEAU : ${err.type || err.message}`, false);
+      if (err.type === 'unavailable-id' && retryCount < 3) {
+        this.hostRoom(playerName, operatorId, team, mapId, mode, fillBots, retryCount + 1);
+        return;
+      }
+      this.disconnect(`ERREUR RÉSEAU (${err.type || err.message}) · RETOUR HORS-LIGNE`);
     });
   }
 
   public joinRoom(rawCode: string, playerName: string, operatorId: string, team: Team): void {
-    const clean = rawCode.trim().toUpperCase().replace(/^BZ-?/, '');
+    const clean = rawCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '')
+      .replace(/^BZ/, '');
     if (clean.length < 4) {
-      this.cb.onStatus('CODE SALON INVALIDE (EX: BZ-4829)', false);
+      this.cb.onStatus('CODE SALON INVALIDE (EX : BZ-4829 ou 4829)', false);
       return;
     }
 
-    this.disconnect();
-    this.roomCode = `BZ-${clean}`;
+    this.cleanupSocketState();
+    const targetCode = `BZ-${clean}`;
+    this.roomCode = targetCode;
     this.role = 'client';
-    this.cb.onStatus(`CONNEXION AU SALON ${this.roomCode}...`, false);
+    this.cb.onStatus(`CONNEXION AU SALON ${targetCode}...`, false);
 
-    this.peer = new Peer({ debug: 0 });
+    this.joinTimeout = window.setTimeout(() => {
+      if (this.role === 'client' && (!this.hostConn || !this.hostConn.open)) {
+        this.disconnect(`DÉLAI DÉPASSÉ POUR ${targetCode} (VÉRIFIEZ LE CODE ET QUE L'HÔTE EST OUVERT)`);
+      }
+    }, 12000);
+
+    this.peer = new Peer(PEER_OPTIONS);
 
     this.peer.on('open', (id) => {
       this.myPeerId = id;
       const targetId = `${PEER_PREFIX}${clean}`;
-      const conn = this.peer!.connect(targetId, { reliable: true });
+      const conn = this.peer!.connect(targetId, { reliable: true, serialization: 'json' });
       this.hostConn = conn;
 
       conn.on('open', () => {
-        this.cb.onStatus(`CONNECTÉ AU SALON ${this.roomCode}`, true);
+        if (this.joinTimeout) {
+          window.clearTimeout(this.joinTimeout);
+          this.joinTimeout = null;
+        }
+        this.cb.onStatus(`CONNECTÉ AU SALON ${targetCode}`, true);
         conn.send({
           type: 'hello',
           name: playerName || 'OPÉRATEUR',
@@ -203,16 +304,19 @@ export class NetworkManager {
 
       conn.on('data', (raw) => this.handleClientMessage(raw as NetMessage));
       conn.on('close', () => {
-        this.cb.onStatus('HÔTE DÉCONNECTÉ', false);
-        this.disconnect();
+        this.disconnect('HÔTE DÉCONNECTÉ · RETOUR HORS-LIGNE');
       });
       conn.on('error', () => {
-        this.cb.onStatus(`IMPOSSIBLE DE REJOINDRE ${this.roomCode}`, false);
+        this.disconnect(`IMPOSSIBLE DE REJOINDRE ${targetCode}`);
       });
     });
 
     this.peer.on('error', (err) => {
-      this.cb.onStatus(`ERREUR CONNEXION : ${err.type || err.message}`, false);
+      const msg =
+        err.type === 'peer-unavailable'
+          ? `SALON ${targetCode} INTROUVABLE (VÉRIFIEZ LE CODE)`
+          : `ERREUR CONNEXION : ${err.type || err.message}`;
+      this.disconnect(msg);
     });
   }
 
@@ -354,6 +458,7 @@ export class NetworkManager {
 
   private dispatchGameplayMessage(msg: NetMessage): void {
     if (msg.type === 'player_state') this.cb.onRemoteState(msg);
+    else if (msg.type === 'bots_sync') this.cb.onRemoteBotsSync?.(msg);
     else if (msg.type === 'shot') this.cb.onRemoteShot(msg);
     else if (msg.type === 'hit') this.cb.onRemoteHit(msg);
     else if (msg.type === 'destruction') this.cb.onRemoteDestruction(msg.evt);

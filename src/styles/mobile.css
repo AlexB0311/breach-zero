@@ -165,50 +165,50 @@ body {
 
 #touch-joy-base {
   position: absolute;
-  left: calc(108px + env(safe-area-inset-left, 0px));
-  top: calc(100% - 116px - env(safe-area-inset-bottom, 0px));
-  width: 106px;
-  height: 106px;
+  left: calc(96px + env(safe-area-inset-left, 0px));
+  top: calc(100% - 102px - env(safe-area-inset-bottom, 0px));
+  width: 92px;
+  height: 92px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: rgba(12, 18, 28, 0.34);
-  border: 2px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(4px);
+  background: rgba(12, 18, 28, 0.28);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(3px);
   pointer-events: none;
-  opacity: 0.62;
+  opacity: 0.54;
   transition: opacity 0.12s, border-color 0.12s;
 }
 
 #touch-joy-base.active {
-  opacity: 0.96;
-  border-color: rgba(229, 169, 59, 0.78);
+  opacity: 0.88;
+  border-color: rgba(229, 169, 59, 0.72);
 }
 
 #touch-joy-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.72), rgba(229, 169, 59, 0.55));
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.65), rgba(229, 169, 59, 0.48));
+  border: 1.5px solid rgba(255, 255, 255, 0.58);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
 #touch-sprint-lock {
   position: absolute;
   left: 50%;
-  top: -30px;
+  top: -26px;
   transform: translateX(-50%);
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(229, 169, 59, 0.92);
+  background: rgba(229, 169, 59, 0.88);
   color: #090c11;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   white-space: nowrap;
   opacity: 0;
   transition: opacity 0.12s;
@@ -223,28 +223,30 @@ body {
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: calc(12px + env(safe-area-inset-right, 0px));
   display: flex;
-  gap: 7px;
+  gap: 6px;
   pointer-events: auto;
   z-index: 12;
 }
 
 .tb-mini {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: rgba(11, 16, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(11, 16, 24, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #eef4fb;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
   font-family: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(6px);
+  opacity: 0.82;
 }
 
 .tb-mini.pressed {
+  opacity: 1;
   background: rgba(229, 169, 59, 0.35);
   border-color: var(--accent);
 }
@@ -252,186 +254,191 @@ body {
 .tb-btn {
   pointer-events: auto;
   border-radius: 50%;
-  background: rgba(12, 18, 28, 0.56);
-  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(12, 18, 28, 0.38);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
   color: #f4f7fb;
   font-family: inherit;
   font-weight: 800;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-  transition: transform 0.06s, background 0.1s, border-color 0.1s;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+  opacity: 0.8;
+  transition: transform 0.06s, background 0.1s, border-color 0.1s, opacity 0.1s;
 }
 
 .tb-btn.pressed,
 .tb-pill.pressed {
   transform: scale(0.92);
+  opacity: 1;
   background: rgba(229, 169, 59, 0.42);
   border-color: var(--accent);
 }
 
 .tb-btn.active,
 .tb-pill.active {
-  background: rgba(229, 169, 59, 0.34);
+  opacity: 0.96;
+  background: rgba(229, 169, 59, 0.32);
   border-color: var(--accent);
   color: #ffffff;
 }
 
 .tb-btn.empty {
-  opacity: 0.34;
+  opacity: 0.28;
 }
 
-/* Auxiliary Left-Side Fire Trigger (Claw Grip — cleanly above joystick!) */
+/* Auxiliary Left-Side Fire Trigger (Claw Grip — compact & unobtrusive) */
 .tb-fire-aux {
   position: absolute;
-  left: calc(16px + env(safe-area-inset-left, 0px));
-  top: calc(162px + env(safe-area-inset-top, 0px));
-  width: 50px;
-  height: 50px;
-  font-size: 10.5px;
-  background: rgba(229, 169, 59, 0.26);
-  border-color: rgba(229, 169, 59, 0.72);
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  top: calc(156px + env(safe-area-inset-top, 0px));
+  width: 42px;
+  height: 42px;
+  font-size: 9.5px;
+  background: rgba(229, 169, 59, 0.22);
+  border-color: rgba(229, 169, 59, 0.62);
   z-index: 11;
 }
 
-/* Tactical Lean & Recon Utility Strip (cleanly under minimap, ZERO overlap with radar or joystick!) */
+/* Tactical Lean & Recon Utility Strip (cleanly under minimap) */
 .touch-lean-strip {
   position: absolute;
   left: calc(14px + env(safe-area-inset-left, 0px));
-  top: calc(126px + env(safe-area-inset-top, 0px));
+  top: calc(120px + env(safe-area-inset-top, 0px));
   display: flex;
-  gap: 5px;
+  gap: 4px;
   pointer-events: auto;
   z-index: 11;
 }
 
 .tb-pill {
-  height: 30px;
-  min-width: 34px;
-  padding: 0 8px;
-  border-radius: 7px;
-  background: rgba(11, 16, 24, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  height: 26px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(11, 16, 24, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #e4ecf5;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(4px);
+  opacity: 0.8;
 }
 
 /* Dynamic Golden Context Objective Action Button */
 .tb-context {
   position: absolute;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   pointer-events: auto;
-  background: rgba(229, 169, 59, 0.94);
+  background: rgba(229, 169, 59, 0.9);
   color: #0b0e13;
-  border: 2px solid #fff3c4;
+  border: 1.5px solid #fff3c4;
   border-radius: 999px;
-  padding: 11px 22px;
+  padding: 8px 18px;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 900;
-  letter-spacing: 1px;
-  box-shadow: 0 8px 26px rgba(229, 169, 59, 0.45);
+  letter-spacing: 0.8px;
+  box-shadow: 0 6px 20px rgba(229, 169, 59, 0.38);
   z-index: 12;
   white-space: nowrap;
 }
 
-/* Right Thumb Combat Cluster (COD Mobile × R6 Mobile Layout) */
+/* Right Thumb Combat Cluster (Compact & Slightly Translucent Pro Mobile FPS Layout) */
 .touch-right-cluster {
   position: absolute;
-  right: calc(14px + env(safe-area-inset-right, 0px));
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  width: 242px;
-  height: 222px;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: 204px;
+  height: 184px;
   pointer-events: none;
   z-index: 11;
 }
 
 .tb-fire-main {
   position: absolute;
-  right: 8px;
-  bottom: 58px;
-  width: 78px;
-  height: 78px;
-  font-size: 13px;
+  right: 6px;
+  bottom: 48px;
+  width: 62px;
+  height: 62px;
+  font-size: 11.5px;
   font-weight: 900;
-  background: rgba(229, 169, 59, 0.34);
-  border: 2px solid rgba(229, 169, 59, 0.9);
+  background: rgba(229, 169, 59, 0.24);
+  border: 2px solid rgba(229, 169, 59, 0.78);
   color: #ffffff;
+  opacity: 0.84;
 }
 
 .tb-ads {
   position: absolute;
   right: 12px;
-  bottom: 148px;
-  width: 56px;
-  height: 56px;
-  font-size: 10.5px;
+  bottom: 120px;
+  width: 46px;
+  height: 46px;
+  font-size: 9.5px;
 }
 
 .tb-action {
   position: absolute;
-  width: 48px;
-  height: 48px;
-  font-size: 10px;
+  width: 40px;
+  height: 40px;
+  font-size: 9px;
 }
 
 .tb-jump {
-  right: 98px;
-  bottom: 118px;
+  right: 80px;
+  bottom: 98px;
 }
 
 .tb-crouch {
-  right: 98px;
-  bottom: 60px;
+  right: 80px;
+  bottom: 50px;
 }
 
 .tb-reload {
-  right: 98px;
-  bottom: 4px;
-  font-size: 18px;
+  right: 80px;
+  bottom: 2px;
+  font-size: 15px;
 }
 
 .tb-melee {
-  right: 156px;
-  bottom: 60px;
+  right: 128px;
+  bottom: 50px;
 }
 
 .tb-swap {
-  right: 22px;
-  bottom: 4px;
+  right: 18px;
+  bottom: 2px;
 }
 
 .tb-equip {
   position: absolute;
-  width: 46px;
-  height: 46px;
-  font-size: 9.5px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  font-size: 8.5px;
+  border-radius: 10px;
 }
 
 .tb-equip b {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--accent);
   line-height: 1;
 }
 
 .tb-gadget {
-  right: 156px;
-  bottom: 118px;
+  right: 128px;
+  bottom: 98px;
 }
 
 .tb-grenade {
-  right: 156px;
-  bottom: 4px;
+  right: 128px;
+  bottom: 2px;
 }
 
 /* ---------- SAFE AREA SUPPORT FOR DESKTOP/MOBILE HUD ---------- */
@@ -595,19 +602,19 @@ body.touch-active #context-prompt {
     font-size: 13px;
   }
 
-  /* Play Stage Compact Mobile Dock */
+  /* Play Stage Compact Mobile Dock — clear 3D map preview above dock */
   .play-stage-bottom {
-    padding: 0 calc(12px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
-    gap: 8px;
+    padding: 6px calc(10px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+    gap: 6px;
   }
 
   .play-hero-eyebrow {
-    font-size: 10.5px;
+    font-size: 9.5px;
     margin-bottom: 1px;
   }
 
   .play-hero-title {
-    font-size: 24px;
+    font-size: 20px;
   }
 
   .play-hero-desc {
@@ -615,18 +622,18 @@ body.touch-active #context-prompt {
   }
 
   .play-dock {
-    padding: 9px 12px;
-    gap: 8px;
+    padding: 7px 10px;
+    gap: 6px;
   }
 
   .dock-row-top {
-    gap: 10px;
+    gap: 8px;
   }
 
   .map-strip {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 5px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
   }
 
   .map-tile {

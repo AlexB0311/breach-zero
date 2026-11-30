@@ -284,27 +284,32 @@ export class GameRenderer {
 
   private getTargetPixelRatio(q: GraphicsQuality): number {
     if (this.isMobile) {
-      if (q === 0) return Math.min(window.devicePixelRatio, 0.85);
-      if (q === 1) return Math.min(window.devicePixelRatio, 1.0);
-      return Math.min(window.devicePixelRatio, 1.15);
+      if (q === 0) return Math.min(window.devicePixelRatio, 0.78);
+      if (q === 1) return Math.min(window.devicePixelRatio, 0.95);
+      return Math.min(window.devicePixelRatio, 1.1);
     }
-    if (q === 0) return Math.min(window.devicePixelRatio, 0.9);
-    if (q === 1) return Math.min(window.devicePixelRatio, 1.05);
-    return Math.min(window.devicePixelRatio, 1.35);
+    if (q === 0) return Math.min(window.devicePixelRatio, 0.85);
+    if (q === 1) return Math.min(window.devicePixelRatio, 1.0);
+    return Math.min(window.devicePixelRatio, 1.25);
+  }
+
+  private getShadowMapSize(q: GraphicsQuality): number {
+    if (this.isMobile) return q === 2 ? 1024 : 512;
+    return q === 2 ? 2048 : 1024;
   }
 
   private setupLighting(): void {
-    this.hemiLight = new THREE.HemisphereLight(0x698bbd, 0x181614, 0.56);
+    this.hemiLight = new THREE.HemisphereLight(0x7ca0d0, 0x22201e, 0.72);
     this.scene.add(this.hemiLight);
 
     this.moonLight = new THREE.DirectionalLight(0xbed8fa, 1.32);
     this.moonLight.position.set(28, 46, 24);
     this.moonLight.castShadow = this.quality > 0;
-    const mapSize = this.quality === 2 && !this.isMobile ? 2048 : 1024;
+    const mapSize = this.getShadowMapSize(this.quality);
     this.moonLight.shadow.mapSize.set(mapSize, mapSize);
     this.moonLight.shadow.camera.near = 6;
-    this.moonLight.shadow.camera.far = 130;
-    const d = 42;
+    this.moonLight.shadow.camera.far = 145;
+    const d = 48;
     this.moonLight.shadow.camera.left = -d;
     this.moonLight.shadow.camera.right = d;
     this.moonLight.shadow.camera.top = d;
@@ -313,7 +318,7 @@ export class GameRenderer {
     this.moonLight.shadow.normalBias = 0.032;
     this.scene.add(this.moonLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xea9e64, 0.44);
+    this.rimLight = new THREE.DirectionalLight(0xea9e64, 0.48);
     this.rimLight.position.set(-34, 18, -26);
     this.scene.add(this.rimLight);
   }
@@ -354,7 +359,15 @@ export class GameRenderer {
       }
     };
 
-    if (mapId === 'villa_kilo') {
+    if (mapId === 'horizon_outpost') {
+      setHdri('dusk', 0.56, 0.72);
+      this.scene.fog = new THREE.FogExp2(0x131d2c, 0.0046);
+      this.hemiLight.color.setHex(0x88b0dc);
+      this.moonLight.color.setHex(0xffe0ba);
+      this.moonLight.intensity = 1.52;
+      this.rimLight.color.setHex(0x5da8e8);
+      this.renderer.toneMappingExposure = 1.06;
+    } else if (mapId === 'villa_kilo') {
       setHdri('dusk', 0.4, 0.56);
       this.scene.fog = new THREE.FogExp2(0x0b1322, 0.01);
       this.hemiLight.color.setHex(0x6382b0);
@@ -470,7 +483,9 @@ export class GameRenderer {
       this.bloomPass = null;
       this.tacticalPass = null;
     }
-    if (this.quality === 0) return;
+    // On mobile (Q <= 1) or Low quality (Q === 0), render directly via WebGL2 with native ACES tone mapping!
+    // Skipping EffectComposer + HalfFloatType + 11-pass UnrealBloomPass gives 2-3x higher FPS on phones.
+    if (this.quality === 0 || (this.isMobile && this.quality < 2)) return;
 
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -484,18 +499,21 @@ export class GameRenderer {
     composer.addPass(rPass);
     this.renderPass = rPass;
 
-    const bloom = new UnrealBloomPass(
-      new THREE.Vector2(Math.floor(width * 0.5), Math.floor(height * 0.5)),
-      this.quality === 2 ? 0.2 : 0.13,
-      0.36,
-      1.18
-    );
-    composer.addPass(bloom);
-    this.bloomPass = bloom;
+    // Only run expensive multi-pass Bloom on Desktop High (Q === 2)
+    if (this.quality === 2 && !this.isMobile) {
+      const bloom = new UnrealBloomPass(
+        new THREE.Vector2(Math.floor(width * 0.5), Math.floor(height * 0.5)),
+        0.18,
+        0.34,
+        1.22
+      );
+      composer.addPass(bloom);
+      this.bloomPass = bloom;
+    }
 
     const tactical = new ShaderPass(TacticalScreenShader);
     tactical.uniforms.uResolution.value.set(width * dpr, height * dpr);
-    tactical.uniforms.uSharpness.value = this.quality === 2 ? 0.3 : 0.16;
+    tactical.uniforms.uSharpness.value = this.quality === 2 && !this.isMobile ? 0.28 : 0.14;
     composer.addPass(tactical);
     this.tacticalPass = tactical;
 
@@ -503,12 +521,20 @@ export class GameRenderer {
     this.composer = composer;
   }
 
+  public precompileShaders(): void {
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // ignore on headless / context-lost
+    }
+  }
+
   public setQuality(q: GraphicsQuality): void {
     this.quality = q;
     this.renderer.setPixelRatio(this.getTargetPixelRatio(q));
     this.renderer.shadowMap.enabled = q > 0;
     this.moonLight.castShadow = q > 0;
-    const sz = q === 2 && !this.isMobile ? 2048 : 1024;
+    const sz = this.getShadowMapSize(q);
     if (this.moonLight.shadow.mapSize.x !== sz) {
       this.moonLight.shadow.mapSize.set(sz, sz);
       this.moonLight.shadow.map?.dispose();

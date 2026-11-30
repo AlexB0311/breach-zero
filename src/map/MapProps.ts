@@ -759,19 +759,14 @@ export class MapContext {
     bulb.position.set(0, 0, 0.22);
     head.add(bulb);
 
-    const coneGeo = new THREE.ConeGeometry(3.8, height * 1.15, 18, 1, true);
+    const coneGeo = new THREE.ConeGeometry(3.8, height * 1.15, 16, 1, true);
     const cone = new THREE.Mesh(
       coneGeo,
       warm ? this.mats.special.volumetricBeamWarm : this.mats.special.volumetricBeamBlue
     );
     cone.position.set((x + targetX) * 0.18 + x * 0.82, height * 0.5, (z + targetZ) * 0.18 + z * 0.82);
     this.root.add(cone);
-
-    if (withPointLight) {
-      const l = new THREE.PointLight(warm ? 0xffd194 : 0xa3ccff, 9.0, 30, 1.55);
-      l.position.set(x, height - 0.3, z);
-      this.root.add(l);
-    }
+    void withPointLight;
   }
 
   /**
@@ -1589,10 +1584,6 @@ export class MapContext {
     beaconMesh.position.set(pos.x, pos.y + 1.15, pos.z);
     this.root.add(beaconMesh);
 
-    const light = new THREE.PointLight(0xe2e8f0, 2.8, 9);
-    light.position.set(pos.x, pos.y + 1.2, pos.z);
-    this.root.add(light);
-
     this.domZones.push({
       id,
       name,
@@ -1604,8 +1595,7 @@ export class MapContext {
       progress: 0,
       contested: false,
       ringMesh,
-      beaconMesh,
-      light
+      beaconMesh
     });
   }
 
@@ -1649,10 +1639,6 @@ export class MapContext {
     ring.position.y = 0.04;
     grp.add(ring);
 
-    const light = new THREE.PointLight(0x4ade80, 4.5, 9);
-    light.position.set(0, 1.3, 0);
-    grp.add(light);
-
     grp.visible = false;
 
     this.bombSites.push({
@@ -1662,8 +1648,7 @@ export class MapContext {
       position: pos.clone(),
       radius,
       group: grp,
-      vialMat,
-      light
+      vialMat
     });
   }
 
@@ -1695,10 +1680,6 @@ export class MapContext {
     clothMesh.position.set(0, 2.32, 0);
     grp.add(clothMesh);
 
-    const light = new THREE.PointLight(team === 'alpha' ? 0x38bdf8 : 0xf97316, 4.5, 10);
-    light.position.set(0, 2.2, 0);
-    grp.add(light);
-
     grp.visible = false;
 
     this.ctfFlags.push({
@@ -1711,8 +1692,7 @@ export class MapContext {
       carrierName: null,
       dropTimer: 0,
       group: grp,
-      clothMesh,
-      light
+      clothMesh
     });
   }
 }
