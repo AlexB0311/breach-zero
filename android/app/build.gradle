@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'fr.creaostudio.breachzero'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'fr.creaostudio.breachzero'
+        minSdk 24
+        targetSdk 36
+        versionCode 400
+        versionName '4.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+        debug {
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress += ['wasm', 'hdr', 'jpg', 'jpeg', 'png']
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets']
+        }
+    }
+}
+
+dependencies {
+}

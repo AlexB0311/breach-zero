@@ -40,9 +40,9 @@ export function buildMetroLabs(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   ctx.addPBRBox(20.2, 4.4, 0, 0.8, 9.0, 58, 'lab_tile', 3.5, 'concrete');
   ctx.addPBRBox(0, 8.95, 0, 41.2, 0.5, 58.4, 'concrete', 5.0, 'concrete', { color: 0x1b222c, castShadow: false });
 
-  // Structural Concrete Rib Arches overhead
+  // Curved Vaulted Concrete Subway Tunnel Arch Ribs overhead (replaces flat rectangular beams!)
   for (const za of [-20, -10, 0, 10, 20]) {
-    ctx.addPBRBox(0, 8.45, za, 40.0, 0.7, 0.8, 'concrete', 3.0, 'concrete', { withCollider: false, castShadow: false });
+    ctx.addTunnelArchRib(za, 40.0, 4.7);
   }
 
   // --- 2. TWIN WALK-THROUGH SUBWAY TRAIN CARS ON CENTRAL TRACKS ---
@@ -71,20 +71,20 @@ export function buildMetroLabs(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   ctx.destruction.addSoftWall('mt_plat_sw1', -14.0, 0, -6.5, 7.6, 4.0, 0.24, 'x', 'p_mt_plat_sw1', 0x9aa6b2);
   ctx.destruction.addSoftWall('mt_plat_sw2', -14.0, 0, 6.5, 7.6, 4.0, 0.24, 'x', 'p_mt_plat_sw2', 0x9aa6b2);
 
-  // Platform pillars, waiting benches & concrete barriers
+  // Cylindrical Platform Columns & Sloped Jersey Concrete Barriers
   for (const zp of [-14, -4, 4, 14]) {
-    ctx.addPBRBox(-10.5, 2.1, zp, 0.75, 4.2, 0.75, 'painted_concrete', 2.0, 'concrete');
+    ctx.addColumn(-10.5, 0.0, zp, 0.38, 4.2, 'painted_concrete', 'concrete');
   }
-  for (const [bx, bz, bw, bd] of [
-    [-14.0, 0.0, 1.4, 4.2],
-    [-12.5, 16.5, 3.6, 0.8],
-    [12.5, 16.5, 3.6, 0.8],
-    [-12.5, -16.5, 3.6, 0.8],
-    [12.5, -16.5, 3.6, 0.8],
-    [0.0, 15.5, 4.4, 0.8],
-    [0.0, -15.5, 4.4, 0.8]
-  ]) {
-    ctx.addPBRBox(bx, 0.58, bz, bw, 1.16, bd, 'concrete', 2.0, 'concrete');
+  ctx.addSofa(-14.2, 0, 0.0, 0);
+  for (const [bx, bz, len, axis] of [
+    [-12.5, 16.5, 3.6, 'x'],
+    [12.5, 16.5, 3.6, 'x'],
+    [-12.5, -16.5, 3.6, 'x'],
+    [12.5, -16.5, 3.6, 'x'],
+    [0.0, 15.5, 4.4, 'x'],
+    [0.0, -15.5, 4.4, 'x']
+  ] as [number, number, number, 'x' | 'z'][]) {
+    ctx.addJerseyBarrier(bx, 0, bz, len, axis);
   }
 
   // --- 5. UPPER LEVEL — OVERHEAD TICKET CONCOURSE & CONTROL DECK (Y = 4.2) ---
@@ -119,7 +119,7 @@ export function buildMetroLabs(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   ctx.destruction.addSoftWall('mt_ctrl_sw_w', -5.5, f1, 0.0, 7.6, 3.9, 0.22, 'z', 'p_mt_ctrl_w', 0xbcc7d4);
   ctx.destruction.addSoftWall('mt_ctrl_sw_e', 5.5, f1, 0.0, 7.6, 3.9, 0.22, 'z', 'p_mt_ctrl_e', 0xbcc7d4);
   ctx.addTacticalDeskWithMonitors(0.0, f1, -3.5, 0);
-  ctx.addStaticBox(0.0, f1 + 0.55, 3.5, 3.6, 1.1, 1.2, ctx.mats.special.tacticalCrate, 'metal');
+  ctx.addTacticalCrate(0.0, f1, 3.5, 3.6, 1.1, 1.2);
 
   // Wide Transit Escalator-Style Staircases connecting Lower <-> Upper Concourse!
   ctx.addStaircase(-17.4, 0.0, 14.5, 3.4, 4.2, 6.2, 18, 'metal');

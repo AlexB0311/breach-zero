@@ -7,3 +7,10 @@ Thumbs.db
 test-results/
 playwright-report/
 verify_shots*/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/web/
+*.apk
+*.aab

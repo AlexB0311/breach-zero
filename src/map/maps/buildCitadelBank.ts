@@ -25,26 +25,26 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
   ctx.addPBRBox(-38, 2.3, 0, 0.8, 4.6, 72, 'concrete', 4.0, 'concrete');
   ctx.addPBRBox(38, 2.3, 0, 0.8, 4.6, 72, 'concrete', 4.0, 'concrete');
 
-  // Grand Neoclassical Bank Entrance Steps & Portico Columns (South Facade Z = +12)
+  // Grand Neoclassical Bank Entrance Steps & Cylindrical Marble Portico Columns (South Facade Z = +12)
   ctx.addPBRBox(0, -0.05, 13.8, 12.0, 0.22, 3.6, 'marble', 3.0, 'concrete');
   for (const cx of [-4.8, -2.0, 2.0, 4.8]) {
-    ctx.addPBRBox(cx, 2.1, 15.0, 0.65, 4.2, 0.65, 'marble', 2.0, 'concrete');
+    ctx.addColumn(cx, 0.0, 15.0, 0.36, 4.25, 'marble', 'concrete');
   }
   ctx.addPBRBox(0, 4.35, 13.8, 12.6, 0.45, 3.8, 'stone_tile', 3.0, 'concrete');
 
-  // Plaza tactical cover & SWAT vehicles
+  // Plaza Jersey barriers & sculpted SWAT armored vehicles
   ctx.addArmoredVan(-13.0, 0, 22.0, 0.25);
   ctx.addArmoredVan(14.5, 0, -22.5, Math.PI - 0.18);
-  for (const [bx, bz, bw, bd] of [
-    [-4.5, 20.0, 3.6, 0.7],
-    [5.5, 19.5, 3.6, 0.7],
-    [0.0, 24.5, 4.0, 0.7],
-    [-6.0, -19.5, 3.8, 0.7],
-    [6.0, -19.5, 3.8, 0.7],
-    [-22.0, 0.0, 0.7, 4.4],
-    [22.0, 0.0, 0.7, 4.4]
-  ]) {
-    ctx.addPBRBox(bx, 0.58, bz, bw, 1.16, bd, 'concrete', 2.0, 'concrete');
+  for (const [bx, bz, len, axis] of [
+    [-4.5, 20.0, 3.6, 'x'],
+    [5.5, 19.5, 3.6, 'x'],
+    [0.0, 24.5, 4.0, 'x'],
+    [-6.0, -19.5, 3.8, 'x'],
+    [6.0, -19.5, 3.8, 'x'],
+    [-22.0, 0.0, 4.4, 'z'],
+    [22.0, 0.0, 4.4, 'z']
+  ] as [number, number, number, 'x' | 'z'][]) {
+    ctx.addJerseyBarrier(bx, 0, bz, len, axis);
   }
 
   ctx.addFloodlightTower(-18, 20, 0, 12, 8.2, true, false);
@@ -62,15 +62,27 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
   // Massive Armored Bank Vault Wall separating Vault Room (West X < 0) & Server/Security Archive (East X > 0)
   ctx.addPBRBox(0, bY + 1.9, -7.8, 0.7, 3.8, 8.4, 'metal', 2.5, 'metal', { color: 0x2c333d });
   ctx.addPBRBox(0, bY + 1.9, 7.8, 0.7, 3.8, 8.4, 'metal', 2.5, 'metal', { color: 0x2c333d });
-  // Circular open vault door frame + massive swung steel circular vault door on hinge!
+  // Circular open vault door + 6-spoke brushed steel locking wheel on hinge!
+  const vaultDoorGrp = new THREE.Group();
+  vaultDoorGrp.position.set(1.5, bY + 1.75, 2.2);
+  vaultDoorGrp.rotation.y = 0.55;
   const vaultDoor = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.55, 1.55, 0.42, 24),
-    ctx.mats.getPBR('metal', 1.5, 1.5, { color: 0x525d6b, metalness: 0.88, roughness: 0.28 })
+    new THREE.CylinderGeometry(1.55, 1.55, 0.44, 28),
+    ctx.mats.getPBR('metal', 1.5, 1.5, { color: 0x566270, metalness: 0.88, roughness: 0.26 })
   );
   vaultDoor.rotation.z = Math.PI / 2;
-  vaultDoor.position.set(1.5, bY + 1.75, 2.2);
-  vaultDoor.rotation.y = 0.55;
-  ctx.root.add(vaultDoor);
+  vaultDoorGrp.add(vaultDoor);
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.055, 10, 24), ctx.mats.special.gunChrome);
+  wheelRim.rotation.y = Math.PI / 2;
+  wheelRim.position.x = 0.34;
+  vaultDoorGrp.add(wheelRim);
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.12, 8), ctx.mats.special.gunChrome);
+    sp.rotation.x = (i / 6) * Math.PI;
+    sp.position.x = 0.34;
+    vaultDoorGrp.add(sp);
+  }
+  ctx.root.add(vaultDoorGrp);
   ctx.physics.addStaticBox(1.5, bY + 1.75, 2.2, 1.2, 3.2, 2.4);
 
   // Micro-destructible Vault Security Soft Walls!
@@ -128,14 +140,14 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
     { offset: -4.5, width: 3.2, bottom: 0.9, height: 2.4, glass: true, barricade: true }
   ], 'bk_gf_e');
 
-  // Iconic Grand Lobby Marble Pillars + Teller Counters with Shattering Glass!
+  // Iconic Grand Lobby Cylindrical Marble Columns + Teller Counters with Shattering Glass!
   for (const [px, pz] of [
     [-6.5, 4.8],
     [6.5, 4.8],
     [-6.5, -5.0],
     [6.5, -5.0]
   ]) {
-    ctx.addPBRBox(px, 2.1, pz, 0.85, 4.2, 0.85, 'marble', 2.0, 'concrete');
+    ctx.addColumn(px, 0.0, pz, 0.44, 4.2, 'marble', 'concrete');
   }
 
   // Teller desk line (West Lobby) with breakable glass security shields!
@@ -154,11 +166,12 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
   // --- 4. FIRST FLOOR — EXECUTIVE MEZZANINE & CEO SUITE (Y = 4.2) ---
   const f1 = 4.2;
   // Open Atrium overlook center (X ∈ [-5.0, +5.0], Z ∈ [0.5, +8.5]) so Mezzanine looks right down into Zone B!
-  // North Executive Wing (Z ∈ [-12, +0.5], X ∈ [-16, +16]) with cutout for Hatch at (7.5, -5.5)
-  ctx.addPBRBox(-4.25, f1 - 0.15, -5.75, 23.5, 0.3, 12.5, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
+  // North Executive Wing (Z ∈ [-12, +0.5], X ∈ [-16, +16]) with exact flush cutout for CEO Hatch at (7.5, -5.5)!
+  // Fixed V4: X ∈ [-16, +6.4] (no longer overlapping/Z-fighting CEO hatch!)
+  ctx.addPBRBox(-4.8, f1 - 0.15, -5.75, 22.4, 0.3, 12.5, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
   ctx.addPBRBox(12.3, f1 - 0.15, -5.75, 7.4, 0.3, 12.5, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
   ctx.addPBRBox(7.5, f1 - 0.15, -9.3, 2.2, 0.3, 5.4, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
-  ctx.addPBRBox(7.5, f1 - 0.15, -2.0, 2.2, 0.3, 4.8, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
+  ctx.addPBRBox(7.5, f1 - 0.15, -1.95, 2.2, 0.3, 4.9, 'carpet', 3.0, 'wood', { color: 0x3b3532, castShadow: false });
 
   ctx.destruction.addFloorHatch('hatch_bank_ceo', 7.5, f1 - 0.15, -5.5, 2.15, 2.15, 'p_bank_hatch_ceo');
 
@@ -211,10 +224,10 @@ export function buildCitadelBank(ctx: MapContext, nav: NavGraph): MapBuildOutput
   ctx.root.add(skyBeam);
 
   // --- 6. STAIRCASES ---
-  // East Basement <-> Lobby Stairs (X=13.7, Z=-7.6 -> +0.2)
-  ctx.addStaircase(13.75, -3.8, -7.6, 3.2, 3.8, 0.2, 16, 'concrete');
-  // West Grand Lobby <-> 1F Mezzanine Stairs (X=-13.75, Z=+9.0 -> +1.2)
-  ctx.addStaircase(-13.75, 0.0, 9.0, 3.2, 4.2, 1.2, 18, 'marble');
+  // East Basement <-> Lobby Stairs (X=13.9, Z=-8.0 -> +0.5)
+  ctx.addStaircase(13.9, -3.8, -8.0, 3.6, 3.8, 0.5, 18, 'concrete');
+  // West Grand Lobby <-> 1F Mezzanine Stairs (X=-13.9, Z=+9.2 -> +0.5 — sealed flush against 1F slab!)
+  ctx.addStaircase(-13.9, 0.0, 9.2, 3.6, 4.2, 0.5, 19, 'marble');
 
   // Surrounding Urban Skyscrapers
   ctx.addSurroundingBackdrop('urban');

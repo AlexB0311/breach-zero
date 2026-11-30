@@ -67,9 +67,20 @@ export class PlayerController {
   public adrenalineTimer = 0;
   public footstepAccum = 0;
 
-  // Input flags
+  // V4 Tactical Slide & Landing Weight Physics
+  public slideTimer = 0;
+  public slideBlend = 0;
+  private slideDir = new THREE.Vector3();
+  private landingDip = 0;
+  private wasGrounded = true;
+
+  // Input flags (Keyboard + Mouse + Gamepad + Touch merged cleanly!)
   public keys = new Set<string>();
   public mouseDownLeft = false;
+  public analogForward = 0;
+  public analogRight = 0;
+  public analogSprint = false;
+  public jumpQueued = false;
   private semiAutoLock = false;
   private currentLoadout: CustomLoadout | null = null;
 
@@ -206,6 +217,11 @@ export class PlayerController {
     this.bloodFlash = 0;
     this.hitChromatic = 0;
     this.adrenalineTimer = 0;
+    this.slideTimer = 0;
+    this.slideBlend = 0;
+    this.landingDip = 0;
+    this.wasGrounded = true;
+    this.jumpQueued = false;
     this.physics.setPlayerCrouch(false);
     this.physics.teleportPlayer(pos);
     this.viewmodel.setVisible(true);
@@ -241,6 +257,103 @@ export class PlayerController {
     this.yaw -= dx * sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sens * inv, -1.48, 1.48);
     this.viewmodel.addLookSway(dx, dy);
+  }
+
+  public applyLookDelta(deltaYaw: number, deltaPitch: number): void {
+    if (!this.alive) return;
+    this.yaw += deltaYaw;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + deltaPitch, -1.48, 1.48);
+    this.viewmodel.addLookSway(-deltaYaw * 240, -deltaPitch * 240);
+  }
+
+  public toggleCrouchOrSlide(): void {
+    if (!this.alive || this.rappelling) return;
+    if (!this.crouched && this.sprinting && this.grounded && this.slideTimer <= 0) {
+      // Tactical Combat Slide!
+      this.slideTimer = 0.58;
+      this.crouched = true;
+      this.physics.setPlayerCrouch(true);
+      this.slideDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
+      this.audio.playFootstep('concrete', true);
+      return;
+    }
+    this.slideTimer = 0;
+    this.crouched = !this.crouched;
+    this.physics.setPlayerCrouch(this.crouched);
+  }
+
+  public queueJump(): void {
+    if (!this.alive) return;
+    if (this.crouched) {
+      this.crouched = false;
+      this.slideTimer = 0;
+      this.physics.setPlayerCrouch(false);
+    }
+    this.jumpQueued = true;
+  }
+
+  /**
+   * Smart Console/Mobile Aim Assist (Rotational Magnetism + Friction — strictly disabled on Mouse!).
+   * Uses Rapier static raycast line-of-sight verification so it NEVER pulls through solid walls.
+   */
+  public applyAimAssist(
+    dt: number,
+    targets: { alive: boolean; team: string; position: THREE.Vector3; getEyePosition: () => THREE.Vector3 }[],
+    playerTeam: string,
+    isFfa: boolean,
+    isAimingStickOrTouch: boolean
+  ): number {
+    if (!this.alive || !this.config.aimAssist) return 1.0;
+    const eye = this.camera.position;
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    const maxAngle = this.ads ? 0.16 : 0.13; // ~9° ADS / 7.5° hipfire cone
+
+    let bestAngle = maxAngle;
+    let bestTargetPt: THREE.Vector3 | null = null;
+    let bestDist = 42;
+
+    for (const t of targets) {
+      if (!t.alive) continue;
+      if (!isFfa && t.team === playerTeam) continue;
+      const chest = t.getEyePosition().clone();
+      chest.y -= 0.28; // Aim assist centers on upper chest (player can still flick up for headshots!)
+      const toT = chest.clone().sub(eye);
+      const dist = toT.length();
+      if (dist < 1.2 || dist > 42) continue;
+      const dir = toT.divideScalar(dist);
+      const dot = THREE.MathUtils.clamp(look.dot(dir), -1, 1);
+      const angle = Math.acos(dot);
+      if (angle < bestAngle) {
+        // Verify clear line of sight (no tracking through walls!)
+        const blocked = this.physics.castStaticRay(eye, dir, dist - 0.35);
+        if (!blocked) {
+          bestAngle = angle;
+          bestTargetPt = chest;
+          bestDist = dist;
+        }
+      }
+    }
+
+    if (!bestTargetPt) return 1.0;
+
+    // Gentle rotational magnetism pull when actively steering/aiming
+    if (isAimingStickOrTouch || this.ads) {
+      const toBest = bestTargetPt.clone().sub(eye);
+      const desiredYaw = Math.atan2(-toBest.x, -toBest.z);
+      const horizDist = Math.hypot(toBest.x, toBest.z);
+      const desiredPitch = Math.atan2(toBest.y, Math.max(0.1, horizDist));
+
+      let dYaw = ((desiredYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      const dPitch = desiredPitch - this.pitch;
+
+      const strength = (this.ads ? 4.6 : 2.5) * (1 - bestAngle / maxAngle) * Math.min(1, 22 / bestDist);
+      this.yaw += dYaw * Math.min(0.28, dt * strength);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch * Math.min(0.24, dt * strength * 0.85), -1.48, 1.48);
+    }
+
+    // Target aim friction slowdown multiplier (0.58 at dead-center -> 1.0 at cone edge)
+    return 0.58 + 0.42 * (bestAngle / maxAngle);
   }
 
   public toggleLean(dir: -1 | 1): void {
@@ -284,6 +397,8 @@ export class PlayerController {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) right += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) right -= 1;
+    if (Math.abs(this.analogForward) > 0.01) forward = THREE.MathUtils.clamp(forward + this.analogForward, -1, 1);
+    if (Math.abs(this.analogRight) > 0.01) right = THREE.MathUtils.clamp(right + this.analogRight, -1, 1);
     return { forward, right };
   }
 
@@ -439,7 +554,18 @@ export class PlayerController {
     if (!this.alive || droneActive) return;
 
     const { forward, right } = this.getMovementInput();
-    const wantsSprint = this.keys.has('ShiftLeft') && forward > 0 && !this.ads && !this.crouched && !this.rappelling;
+    if (this.slideTimer > 0) {
+      this.slideTimer = Math.max(0, this.slideTimer - dt);
+    }
+    this.slideBlend = THREE.MathUtils.lerp(this.slideBlend, this.slideTimer > 0 ? 1 : 0, Math.min(1, dt * 14));
+
+    const wantsSprint =
+      (this.keys.has('ShiftLeft') || this.analogSprint) &&
+      forward > 0.25 &&
+      !this.ads &&
+      !this.crouched &&
+      !this.rappelling &&
+      this.slideTimer <= 0;
     this.sprinting = wantsSprint;
 
     this.crouchBlend = THREE.MathUtils.lerp(this.crouchBlend, this.crouched ? 1 : 0, Math.min(1, dt * 12));
@@ -455,21 +581,29 @@ export class PlayerController {
       moveRatio = Math.abs(forward) * 0.4;
     } else {
       const speedMult = (0.88 + this.operator.speed * 0.08) * (this.adrenalineTimer > 0 ? 1.28 : 1.0);
-      const baseSpeed = this.crouched ? 3.2 : this.ads ? 3.6 : this.sprinting ? 7.6 : 5.4;
-      const moveSpeed = baseSpeed * speedMult;
+      let moveSpeed = (this.crouched ? 3.2 : this.ads ? 3.6 : this.sprinting ? 7.6 : 5.4) * speedMult;
 
       const fwdVec = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       const rightVec = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      const wish = new THREE.Vector3()
+      let wish = new THREE.Vector3()
         .addScaledVector(fwdVec, forward)
         .addScaledVector(rightVec, right);
-      if (wish.lengthSq() > 1) wish.normalize();
 
-      if (this.keys.has('Space') && this.grounded && !this.crouched) {
+      if (this.slideTimer > 0) {
+        const t = this.slideTimer / 0.58;
+        moveSpeed = (4.2 + 5.1 * t) * speedMult;
+        wish.copy(this.slideDir);
+      } else if (wish.lengthSq() > 1) {
+        wish.normalize();
+      }
+
+      if ((this.keys.has('Space') || this.jumpQueued) && this.grounded && !this.crouched) {
         this.verticalVel = 7.4;
         this.grounded = false;
       }
+      this.jumpQueued = false;
 
+      const prevVelY = this.verticalVel;
       this.verticalVel = Math.max(-28, this.verticalVel - 22.0 * dt);
       const desired = new THREE.Vector3(
         wish.x * moveSpeed * dt,
@@ -479,6 +613,11 @@ export class PlayerController {
 
       const res = this.physics.movePlayer(desired);
       this.grounded = res.grounded;
+      if (this.grounded && !this.wasGrounded && prevVelY < -3.5) {
+        this.landingDip = Math.min(0.14, Math.abs(prevVelY) * 0.011);
+        this.audio.playFootstep('concrete', true);
+      }
+      this.wasGrounded = this.grounded;
       if (this.grounded && this.verticalVel < 0) {
         this.verticalVel = -1.2;
       }
@@ -502,6 +641,8 @@ export class PlayerController {
         }
       }
     }
+
+    this.landingDip = THREE.MathUtils.lerp(this.landingDip, 0, Math.min(1, dt * 11));
 
     const feetPos = this.physics.getPlayerFeetPosition();
     this.nearbyRappel = null;
@@ -533,19 +674,19 @@ export class PlayerController {
 
     this.camera.position.copy(eyeBase).addScaledVector(rightWorld, safeLean);
     this.camera.position.x += shakeX;
-    this.camera.position.y += shakeY;
+    this.camera.position.y += shakeY - this.landingDip;
 
-    const roll = -this.leanCurrent * 0.19;
+    const roll = -this.leanCurrent * 0.19 - this.slideBlend * 0.08;
     this.camera.rotation.set(this.pitch + shakeY * 0.4, this.yaw + shakeX * 0.4, roll, 'YXZ');
 
     const w = this.getCurrentWeapon();
-    const boostFov = this.adrenalineTimer > 0 ? 5 : 0;
+    const boostFov = (this.adrenalineTimer > 0 ? 5 : 0) + this.slideBlend * 5.5;
     const targetFov = this.ads && !this.reloading ? w.adsFov : this.config.fov + boostFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 14));
       this.camera.updateProjectionMatrix();
     }
 
-    this.viewmodel.update(dt, this.ads, moveRatio, this.sprinting, this.leanCurrent);
+    this.viewmodel.update(dt, this.ads, moveRatio, this.sprinting, this.leanCurrent, this.slideBlend);
   }
 }

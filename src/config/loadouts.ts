@@ -152,6 +152,8 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
   const base = { ...getWeaponById(baseId) };
   base.adsSpeed = 1.0;
   base.camoId = custom.camo;
+  base.gripType = custom.grip;
+  base.muzzleType = custom.muzzle;
 
   // Optic
   if (custom.optic !== 'default') {

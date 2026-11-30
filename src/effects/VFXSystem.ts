@@ -45,9 +45,11 @@ export class VFXSystem {
   public cameraShake = 0;
 
   private sharedUnitBox = new THREE.BoxGeometry(1, 1, 1);
-  private sharedSphere = new THREE.SphereGeometry(0.11, 6, 6);
-  private sharedCasing = new THREE.CylinderGeometry(0.007, 0.007, 0.024, 6);
+  private sharedDebrisChunk = new THREE.DodecahedronGeometry(0.62, 0);
+  private sharedSphere = new THREE.SphereGeometry(0.11, 8, 6);
+  private sharedCasing = new THREE.CylinderGeometry(0.007, 0.007, 0.024, 8);
   private sharedDecalPlane = new THREE.PlaneGeometry(1, 1);
+  private sharedRingGeo = new THREE.RingGeometry(0.45, 0.72, 28);
   private sharedTracerGeo: THREE.CylinderGeometry;
 
   constructor(scene: THREE.Scene, mats: MaterialLibrary, physics: PhysicsWorld) {
@@ -192,7 +194,7 @@ export class VFXSystem {
       const sx = baseSize * (0.5 + Math.random() * 1.15);
       const sy = baseSize * (0.3 + Math.random() * 0.75);
       const sz = baseSize * (0.5 + Math.random() * 1.05);
-      const mesh = new THREE.Mesh(this.sharedUnitBox, material);
+      const mesh = new THREE.Mesh(this.sharedDebrisChunk, material);
       mesh.scale.set(sx, sy, sz);
       mesh.castShadow = false;
       mesh.receiveShadow = true;
@@ -342,6 +344,27 @@ export class VFXSystem {
         scaleGrow: 2.4
       });
     }
+
+    // Expanding blast shockwave ring!
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffd28a,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const shock = new THREE.Mesh(this.sharedRingGeo, ringMat);
+    shock.rotation.x = -Math.PI / 2;
+    shock.position.copy(pos).add(new THREE.Vector3(0, 0.15, 0));
+    this.scene.add(shock);
+    this.particles.push({
+      mesh: shock,
+      vel: new THREE.Vector3(0, 0.1, 0),
+      gravity: 0,
+      life: 0.34,
+      maxLife: 0.34,
+      scaleGrow: radius * 2.2
+    });
 
     this.spawnImpactSparks(pos, new THREE.Vector3(0, 1, 0), 18, 0xffd166);
   }

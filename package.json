@@ -1,7 +1,7 @@
 {
   "name": "breach-zero",
-  "version": "3.1.0",
-  "description": "BREACH // ZERO v3.1 Operation Apex — Tactical 3D FPS (5 Maps, 6 Modes, 12 Operators, 16 Weapons, Live 3D Gunsmith, Online P2P WebRTC)",
+  "version": "4.0.0",
+  "description": "BREACH // ZERO v4.0 Operation Vanguard: Photorealistic Sculpted 3D FPS (Mobile Touch + DualShock PS4/PS5 + Android APK + 5 Maps + 6 Modes + 12 Operators + 16 Weapons + Live 3D Gunsmith + Online P2P WebRTC)",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "assets": "node scripts/fetch-assets.mjs",
     "start": "npm run build && electron .",
-    "package:win": "npm run build && electron-packager . BreachZero --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|public|scripts|docs|release|tests|\\.git|\\.github)\" --ignore=\"\\.ts$\""
+    "test:android": "node --test tests/android_shell.test.cjs",
+    "package:android": "powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1",
+    "package:win": "npm run build && electron-packager . BreachZero --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|public|scripts|docs|release|tests|android|verify_shots.*|\\.git|\\.github)\" --ignore=\"\\.ts$\""
   },
   "keywords": [
     "fps",

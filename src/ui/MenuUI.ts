@@ -9,8 +9,10 @@ import {
   PlayerProfile,
   Team,
   ThrowableType,
+  TouchControlsMode,
   WeaponSpec
 } from '../types';
+import { GamepadActions, GamepadConnectionInfo } from '../input/GamepadManager';
 import {
   OPERATORS,
   PRIMARY_WEAPON_IDS,
@@ -48,6 +50,7 @@ export interface MenuCallbacks {
   onSendLobbyChat: (text: string) => void;
   onStartOnlineMatch: () => void;
   onResetProfile: () => void;
+  onGyroToggle?: (enabled: boolean) => void;
 }
 
 const CROSSHAIR_COLORS = [
@@ -79,6 +82,11 @@ export class MenuUI {
   private elGpuInfo = document.getElementById('menu-gpu-info')!;
   private elDeployBtn = document.getElementById('btn-deploy')!;
   private elOnlineTabBtn = document.getElementById('tab-btn-online')!;
+  private elPadChip = document.getElementById('hub-pad-chip')!;
+  private elPadLabel = document.getElementById('hub-pad-label')!;
+  private elPadStatusInline = document.getElementById('cfg-pad-status')!;
+  private elToast = document.getElementById('controller-toast')!;
+  private toastTimer: number | null = null;
 
   private config: GameConfig;
   private loadouts: CustomLoadout[];
@@ -163,6 +171,101 @@ export class MenuUI {
 
   public showLockPrompt(visible: boolean): void {
     this.elLock.classList.toggle('hidden', !visible);
+  }
+
+  public setControllerInfo(info: GamepadConnectionInfo): void {
+    this.elPadChip.classList.toggle('hidden', !info.connected);
+    this.elPadLabel.textContent = info.label;
+    this.elPadStatusInline.textContent = info.connected
+      ? `Connectée · ${info.label}`
+      : 'Aucune manette détectée (branchez USB ou Bluetooth)';
+  }
+
+  public showToast(msg: string): void {
+    this.elToast.textContent = msg;
+    this.elToast.classList.remove('hidden');
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.elToast.classList.add('hidden');
+      this.toastTimer = null;
+    }, 3200);
+  }
+
+  public handleGamepadMenu(g: GamepadActions, state: 'menu' | 'paused' | 'ended'): void {
+    // Modal dismissal with Circle (○)
+    if (g.menuBack) {
+      if (!this.elSettings.classList.contains('hidden')) {
+        this.elSettings.classList.add('hidden');
+        return;
+      }
+      if (!this.elControls.classList.contains('hidden')) {
+        this.elControls.classList.add('hidden');
+        return;
+      }
+      if (state === 'paused') {
+        this.cb.onResume();
+        return;
+      }
+      if (state === 'menu' && this.activeTab !== 'play') {
+        this.openTab('play');
+        return;
+      }
+    }
+
+    if (state === 'paused') {
+      if (g.menuConfirm || g.pausePressed) this.cb.onResume();
+      return;
+    }
+
+    if (state === 'ended') {
+      if (g.menuConfirm) {
+        this.hideMatchEnd();
+        this.cb.onRestart();
+      } else if (g.menuBack) {
+        this.hideMatchEnd();
+        this.cb.onQuitToMenu();
+      }
+      return;
+    }
+
+    // Command Hub Tab Switching with L1 / R1!
+    const tabs: HubTab[] = ['play', 'armory', 'operators', 'online', 'career'];
+    if (g.menuPrevTab || g.menuNextTab) {
+      const idx = tabs.indexOf(this.activeTab);
+      const next = (idx + (g.menuNextTab ? 1 : -1) + tabs.length) % tabs.length;
+      this.openTab(tabs[next]);
+      return;
+    }
+
+    // Play tab quick map/mode cycling with D-Pad & quick Deploy with Cross / Options!
+    if (this.activeTab === 'play') {
+      if (g.menuNavX !== 0) {
+        const idx = MAPS.findIndex((m) => m.id === this.config.mapId);
+        const nextMap = MAPS[(idx + g.menuNavX + MAPS.length) % MAPS.length];
+        if (nextMap) {
+          this.config.mapId = nextMap.id;
+          document.querySelectorAll('#menu-maps .map-tile').forEach((c) => {
+            c.classList.toggle('active', c.getAttribute('data-map') === nextMap.id);
+          });
+          this.updateMapHero();
+          this.cb.onMapChanged(nextMap.id);
+          this.cb.onConfigChanged();
+        }
+      }
+      if (g.menuNavY !== 0) {
+        const modes: GameMode[] = ['domination', 'hardpoint', 'bomb', 'ctf', 'tdm', 'gungame'];
+        const idx = modes.indexOf(this.config.mode);
+        const nextMode = modes[(idx + g.menuNavY + modes.length) % modes.length];
+        this.config.mode = nextMode;
+        document.querySelectorAll('#menu-modes .pill-opt').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-mode') === nextMode);
+        });
+        this.cb.onConfigChanged();
+      }
+      if (g.menuConfirm || g.pausePressed) {
+        this.cb.onDeploy();
+      }
+    }
   }
 
   public setOnlineStatus(status: string, connected: boolean, roomCode = '', isHost = false): void {
@@ -742,6 +845,34 @@ export class MenuUI {
     bindRange('cfg-ads', 'val-ads', (n) => n.toFixed(2), (n) => (this.config.adsSensitivity = n));
     bindRange('cfg-fov', 'val-fov', (n) => `${Math.round(n)}°`, (n) => (this.config.fov = Math.round(n)));
     bindRange('cfg-vol', 'val-vol', (n) => `${Math.round(n * 100)}%`, (n) => (this.config.volume = n));
+    bindRange('cfg-pad-sens', 'val-pad-sens', (n) => n.toFixed(2), (n) => (this.config.controllerSensitivity = n));
+    bindRange('cfg-pad-dz', 'val-pad-dz', (n) => n.toFixed(2), (n) => (this.config.controllerDeadzone = n));
+    bindRange('cfg-touch-sens', 'val-touch-sens', (n) => n.toFixed(2), (n) => (this.config.touchSensitivity = n));
+
+    const touchModeBtns = document.querySelectorAll('#cfg-touch-mode .seg');
+    touchModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.config.touchMode = btn.getAttribute('data-v') as TouchControlsMode;
+        touchModeBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.cb.onConfigChanged();
+      });
+    });
+
+    (document.getElementById('cfg-pad-vib') as HTMLInputElement).addEventListener('change', (e) => {
+      this.config.controllerVibration = (e.target as HTMLInputElement).checked;
+      this.cb.onConfigChanged();
+    });
+    (document.getElementById('cfg-aim-assist') as HTMLInputElement).addEventListener('change', (e) => {
+      this.config.aimAssist = (e.target as HTMLInputElement).checked;
+      this.cb.onConfigChanged();
+    });
+    (document.getElementById('cfg-gyro') as HTMLInputElement).addEventListener('change', (e) => {
+      const checked = (e.target as HTMLInputElement).checked;
+      this.config.gyroAim = checked;
+      this.cb.onGyroToggle?.(checked);
+      this.cb.onConfigChanged();
+    });
 
     const qualBtns = document.querySelectorAll('#cfg-qual .seg');
     qualBtns.forEach((btn) => {
@@ -815,6 +946,23 @@ export class MenuUI {
     document.getElementById('btn-controls-close')!.addEventListener('click', () => {
       this.elControls.classList.add('hidden');
     });
+    document.getElementById('btn-controls-x')?.addEventListener('click', () => {
+      this.elControls.classList.add('hidden');
+    });
+    document.querySelectorAll('#controls-tab-bar .seg').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-ctab') || 'kbm';
+        document.querySelectorAll('#controls-tab-bar .seg').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['kbm', 'pad', 'touch'].forEach((k) => {
+          document.getElementById(`ctab-${k}`)?.classList.toggle('hidden', k !== key);
+        });
+      });
+    });
+    document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
+      document.getElementById('rotate-banner')?.classList.add('hidden');
+      sessionStorage.setItem('bz_rotate_dismissed', '1');
+    });
     this.elControls.addEventListener('click', (e) => {
       if (e.target === this.elControls) this.elControls.classList.add('hidden');
     });
@@ -847,6 +995,19 @@ export class MenuUI {
     (document.getElementById('cfg-hold-ads') as HTMLInputElement).checked = this.config.holdAds;
     (document.getElementById('cfg-inv-y') as HTMLInputElement).checked = this.config.invertY;
     (document.getElementById('cfg-fps') as HTMLInputElement).checked = this.config.showFps;
+
+    (document.getElementById('cfg-pad-sens') as HTMLInputElement).value = String(this.config.controllerSensitivity);
+    document.getElementById('val-pad-sens')!.textContent = this.config.controllerSensitivity.toFixed(2);
+    (document.getElementById('cfg-pad-dz') as HTMLInputElement).value = String(this.config.controllerDeadzone);
+    document.getElementById('val-pad-dz')!.textContent = this.config.controllerDeadzone.toFixed(2);
+    (document.getElementById('cfg-touch-sens') as HTMLInputElement).value = String(this.config.touchSensitivity);
+    document.getElementById('val-touch-sens')!.textContent = this.config.touchSensitivity.toFixed(2);
+    document.querySelectorAll('#cfg-touch-mode .seg').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-v') === this.config.touchMode);
+    });
+    (document.getElementById('cfg-pad-vib') as HTMLInputElement).checked = this.config.controllerVibration;
+    (document.getElementById('cfg-aim-assist') as HTMLInputElement).checked = this.config.aimAssist;
+    (document.getElementById('cfg-gyro') as HTMLInputElement).checked = this.config.gyroAim;
   }
 }
 

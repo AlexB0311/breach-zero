@@ -7,6 +7,8 @@ export type BombPhase = 'prep' | 'action' | 'planted' | 'round_end';
 export type OnlineRole = 'offline' | 'host' | 'client';
 export type Difficulty = 0 | 1 | 2;
 export type GraphicsQuality = 0 | 1 | 2;
+export type InputMode = 'kbm' | 'gamepad' | 'touch';
+export type TouchControlsMode = 'auto' | 'on' | 'off';
 
 export type SightType = 'iron' | 'reddot' | 'holo' | 'acog' | 'thermal';
 export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol';
@@ -84,6 +86,8 @@ export interface WeaponSpec {
   suppressed?: boolean;
   hasLaser?: boolean;
   hasForegrip?: boolean;
+  gripType?: GripAttachment;
+  muzzleType?: MuzzleAttachment;
   extendedMag?: boolean;
   camoId?: CamoId;
   color: number;
@@ -139,6 +143,13 @@ export interface GameConfig {
   showFps: boolean;
   azerty: boolean;
   crosshairColor: string;
+  controllerSensitivity: number;
+  controllerDeadzone: number;
+  controllerVibration: boolean;
+  aimAssist: boolean;
+  touchMode: TouchControlsMode;
+  touchSensitivity: number;
+  gyroAim: boolean;
 }
 
 export interface DominationZone {
