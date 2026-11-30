@@ -17,7 +17,7 @@ export type InputMode = 'kbm' | 'gamepad' | 'touch';
 export type TouchControlsMode = 'auto' | 'on' | 'off';
 
 export type SightType = 'iron' | 'reddot' | 'holo' | 'acog' | 'thermal';
-export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol';
+export type WeaponCategory = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol' | 'launcher';
 export type GadgetType =
   | 'breach_launcher'
   | 'hammer'
@@ -86,6 +86,8 @@ export interface WeaponSpec {
   adsSpeed?: number; // multiplier (default 1.0)
   sight: SightType;
   pellets?: number;
+  projectileSpeed?: number;
+  blastRadius?: number;
   penetration: number;
   destructionPower: number;
   automatic: boolean;

@@ -141,6 +141,8 @@ export class AudioEngine {
     const bus = this.ctx.createGain();
     bus.gain.value = suppressed
       ? 0.32
+      : category === 'launcher'
+      ? 1.0
       : category === 'shotgun' || category === 'dmr'
       ? 0.92
       : category === 'lmg'
@@ -153,7 +155,9 @@ export class AudioEngine {
     const oscGain = this.ctx.createGain();
     osc.type = 'triangle';
     const baseF =
-      category === 'shotgun'
+      category === 'launcher'
+        ? 82
+        : category === 'shotgun'
         ? 115
         : category === 'lmg'
         ? 128
@@ -163,26 +167,45 @@ export class AudioEngine {
         ? 190
         : 155;
     osc.frequency.setValueAtTime(suppressed ? baseF * 1.4 : baseF, now);
-    osc.frequency.exponentialRampToValueAtTime(34, now + (suppressed ? 0.05 : 0.11));
-    oscGain.gain.setValueAtTime(suppressed ? 0.35 : 0.85, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.06 : 0.13));
+    osc.frequency.exponentialRampToValueAtTime(
+      category === 'launcher' ? 28 : 34,
+      now + (category === 'launcher' ? 0.24 : suppressed ? 0.05 : 0.11)
+    );
+    oscGain.gain.setValueAtTime(suppressed ? 0.35 : category === 'launcher' ? 1.0 : 0.85, now);
+    oscGain.gain.exponentialRampToValueAtTime(
+      0.001,
+      now + (category === 'launcher' ? 0.26 : suppressed ? 0.06 : 0.13)
+    );
     osc.connect(oscGain);
     oscGain.connect(bus);
     osc.start(now);
-    osc.stop(now + 0.15);
+    osc.stop(now + (category === 'launcher' ? 0.28 : 0.15));
 
-    // 2. Supersonic crack noise burst
+    // 2. Supersonic crack noise burst (or rocket thruster WHOOSH for launcher)
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = suppressed ? 'bandpass' : 'highpass';
+    filter.type = suppressed || category === 'launcher' ? 'bandpass' : 'highpass';
     filter.frequency.setValueAtTime(
-      suppressed ? 1600 : category === 'shotgun' ? 350 : category === 'lmg' ? 520 : 700,
+      suppressed
+        ? 1600
+        : category === 'launcher'
+        ? 420
+        : category === 'shotgun'
+        ? 350
+        : category === 'lmg'
+        ? 520
+        : 700,
       now
     );
+    if (category === 'launcher') {
+      filter.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
+    }
     const nGain = this.ctx.createGain();
     const dur = suppressed
       ? 0.065
+      : category === 'launcher'
+      ? 0.45
       : category === 'shotgun'
       ? 0.28
       : category === 'dmr'

@@ -367,6 +367,32 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     automatic: false,
     color: 0x3b3f47,
     accentColor: 0xfacc15
+  },
+
+  // --- LAUNCHERS ---
+  rpg7: {
+    id: 'rpg7',
+    name: 'RPG-7V LANCE-ROQUETTE',
+    category: 'launcher',
+    damage: 185,
+    headshotMult: 1.0,
+    rpm: 28,
+    magSize: 1,
+    reserveMax: 5,
+    reloadTime: 2.75,
+    spreadHip: 0.022,
+    spreadAds: 0.004,
+    recoilPitch: 0.095,
+    recoilYaw: 0.012,
+    adsFov: 56,
+    sight: 'iron',
+    projectileSpeed: 38,
+    blastRadius: 5.6,
+    penetration: 0.0,
+    destructionPower: 320,
+    automatic: false,
+    color: 0x3b4432,
+    accentColor: 0xf97316
   }
 };
 
@@ -383,10 +409,11 @@ export const PRIMARY_WEAPON_IDS = [
   'm249',
   'ots03',
   'spas12',
-  'm590'
+  'm590',
+  'rpg7'
 ];
 
-export const SECONDARY_WEAPON_IDS = ['m45', 'p12', 'deagle', 'm590'];
+export const SECONDARY_WEAPON_IDS = ['m45', 'p12', 'deagle', 'm590', 'rpg7'];
 
 export const GUN_GAME_LADDER = [
   'r4c',
@@ -399,6 +426,7 @@ export const GUN_GAME_LADDER = [
   'mp5',
   'spas12',
   'ots03',
+  'rpg7',
   'deagle',
   'p12'
 ];

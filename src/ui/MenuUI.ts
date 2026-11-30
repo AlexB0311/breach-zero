@@ -1064,7 +1064,8 @@ function categoryLabel(cat: string): string {
     shotgun: 'Fusil à pompe',
     dmr: 'Fusil de précision',
     lmg: 'Mitrailleuse lourde',
-    pistol: 'Arme de poing'
+    pistol: 'Arme de poing',
+    launcher: 'Lance-roquette'
   };
   return map[cat] || cat;
 }
