@@ -1440,6 +1440,36 @@ class BreachZeroApp {
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.renderer.camera.quaternion).normalize();
     const isFfa = this.config.mode === 'gungame';
 
+    if (weapon.category === 'launcher') {
+      const endPoint = this.throwables.fireRocket(
+        origin,
+        dir,
+        weapon.projectileSpeed ?? 38,
+        weapon.blastRadius ?? 5.6,
+        weapon.damage,
+        weapon.destructionPower,
+        this.config.playerTeam,
+        this.config.playerName || 'VOUS',
+        weapon.name,
+        true
+      );
+      this.vfx.addCameraShake(0.32);
+
+      if (this.net.isOnline()) {
+        this.net.send({
+          type: 'shot',
+          peerId: this.net.myPeerId,
+          from: [muzzle.x, muzzle.y, muzzle.z],
+          to: [endPoint.x, endPoint.y, endPoint.z],
+          category: weapon.category,
+          suppressed: false
+        });
+      }
+
+      this.ai.notifySound(origin, 45, this.bots, this.config.playerTeam);
+      return;
+    }
+
     const outcome = this.ballistics.firePlayerWeapon(
       origin,
       muzzle,

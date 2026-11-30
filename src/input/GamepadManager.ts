@@ -337,7 +337,9 @@ export class GamepadManager {
 
   public rumbleShot(category: WeaponCategory, suppressed = false, enabled = true): void {
     const scale = suppressed ? 0.55 : 1.0;
-    if (category === 'shotgun' || category === 'dmr') {
+    if (category === 'launcher') {
+      this.rumble(1.0, 0.9, 170, enabled);
+    } else if (category === 'shotgun' || category === 'dmr') {
       this.rumble(0.85 * scale, 0.7 * scale, 115, enabled);
     } else if (category === 'lmg') {
       this.rumble(0.55 * scale, 0.65 * scale, 65, enabled);

@@ -152,6 +152,18 @@ def run_suite():
             )
             ld_tabs = page.locator("#armory-loadout-tabs .ld-tab-btn").count()
             check(ld_tabs == 5, f"5 customizable classes available in Armory ({ld_tabs})")
+            has_rpg = page.evaluate(
+                """() => {
+                const sel = document.getElementById('armory-weapon-select');
+                const opt = Array.from(sel.options).find(o => o.value === 'rpg7');
+                if (!opt) return false;
+                sel.value = 'rpg7';
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                return opt.textContent.includes('RPG-7V') && opt.textContent.includes('Lance-roquette');
+            }"""
+            )
+            page.wait_for_timeout(150)
+            check(has_rpg and len(errors) == 0, f"RPG-7V Lance-roquette selectable & previewed in 3D Armory (ok={has_rpg})")
             real_click(page, "#armory-slot-switch .seg[data-slot='operator']")
             page.wait_for_timeout(120)
             op_hidden = page.eval_on_selector(
@@ -262,7 +274,24 @@ def run_suite():
             }"""
             )
             page.wait_for_timeout(150)
-            check(len(errors) == 0, f"Explosion VFX completes with 0 JS errors (got {errors})")
+            # CRITICAL: RPG-7V Rocket Launcher equips, fires a live rocket and detonates cleanly
+            rpg_res = page.evaluate(
+                """() => {
+                const app = window.__BREACH_ZERO__.app;
+                const pos = app.renderer.camera.position.clone();
+                const dir = pos.clone().set(0, -0.8, -0.6).normalize();
+                app.throwables.fireRocket(pos, dir, 38, 5.6, 185, 320, 'alpha', 'TEST', 'RPG-7V LANCE-ROQUETTE', true);
+                const launched = app.throwables.rockets.length;
+                for (let i = 0; i < 100; i++) {
+                    app.throwables.update(0.05, app.bots, pos, true, 'alpha', false);
+                }
+                return { launched, remaining: app.throwables.rockets.length, y: pos.y };
+            }"""
+            )
+            check(
+                rpg_res["launched"] >= 1 and rpg_res["remaining"] == 0 and len(errors) == 0,
+                f"RPG-7V rocket fires, flies and detonates cleanly with 0 JS errors ({rpg_res}, errors={errors})",
+            )
 
             # Launch Domination & Gun Game to confirm bots spawn in all 3 modes
             page.evaluate("() => window.__BREACH_ZERO__.startMatch('domination', 'alpine_chalet', 'alpha')")

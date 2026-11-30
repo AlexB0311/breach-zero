@@ -180,9 +180,11 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
     base.recoilYaw *= 0.72;
     base.suppressed = false;
   } else if (custom.muzzle === 'suppressor') {
-    base.suppressed = true;
-    base.damage = Math.round(base.damage * 0.94);
-    base.recoilPitch *= 0.92;
+    if (base.category !== 'launcher') {
+      base.suppressed = true;
+      base.damage = Math.round(base.damage * 0.94);
+      base.recoilPitch *= 0.92;
+    }
   } else if (custom.muzzle === 'heavy_barrel') {
     base.suppressed = false;
     base.damage = Math.round(base.damage * 1.14);
@@ -207,8 +209,12 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
   // Magazine
   if (custom.mag === 'extended') {
     base.extendedMag = true;
-    base.magSize = Math.round(base.magSize * 1.4);
-    base.reserveMax = Math.round(base.reserveMax * 1.25);
+    if (base.category === 'launcher') {
+      base.reserveMax += 2;
+    } else {
+      base.magSize = Math.round(base.magSize * 1.4);
+      base.reserveMax = Math.round(base.reserveMax * 1.25);
+    }
     base.reloadTime *= 1.1;
   } else if (custom.mag === 'fast') {
     base.reloadTime *= 0.68;

@@ -1,6 +1,6 @@
 {
   "name": "breach-zero",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "description": "BREACH // ZERO v5.0 Core Edition: Ultra-Fluid Tactical 3D FPS (Low-Poly Soldiers, 4 Maps, 3 Modes, Customizable Classes, Mobile Touch + DualShock + Android APK)",
   "main": "electron/main.cjs",
   "type": "module",

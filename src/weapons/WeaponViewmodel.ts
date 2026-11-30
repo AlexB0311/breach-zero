@@ -468,6 +468,7 @@ export function buildDetailedWeaponMesh(
   });
 
   const isPistol = spec.category === 'pistol';
+  const isLauncher = spec.category === 'launcher';
   const isShotgun = spec.category === 'shotgun';
   const isSmg = spec.category === 'smg';
   const isDmr = spec.category === 'dmr';
@@ -580,6 +581,101 @@ export function buildDetailedWeaponMesh(
     pMag.position.set(0, -0.012, 0.036);
     root.add(pMag);
     magMesh = pMag;
+  } else if (isLauncher) {
+    // --- RPG-7V SHOULDER-FIRED ROCKET LAUNCHER ---
+    studioScale = 0.84;
+    barrelY = 0.022;
+    railTopY = 0.068;
+    barrelStartZ = -0.34;
+    barrelLen = 0.14;
+    foreHandZ = -0.22;
+    foreHandY = -0.056;
+    opticZ = -0.09;
+
+    // Main launch tube + flared rear Venturi exhaust cone
+    const tubeGeo = latheAlongZ(
+      [
+        [0.058, -0.36],
+        [0.044, -0.29],
+        [0.036, -0.22],
+        [0.038, -0.02],
+        [0.045, 0.02],
+        [0.045, 0.2],
+        [0.038, 0.23],
+        [0.038, 0.35],
+        [0.044, 0.36],
+        [0.044, 0.38]
+      ],
+      18
+    );
+    const tube = new THREE.Mesh(tubeGeo, camoMat);
+    tube.position.set(0, barrelY, 0.02);
+    root.add(tube);
+
+    // Heat shield wrap around central shoulder-rest section
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 0.22, 16), polymer);
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(0, barrelY, -0.06);
+    root.add(shield);
+
+    // Metallic reinforcement clamps & orange warning band
+    for (const cz of [0.22, 0.06, -0.18, -0.31]) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.016, 16), darkMetal);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, barrelY, cz);
+      root.add(ring);
+    }
+    const warnBand = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.022, 16), accent);
+    warnBand.rotation.x = Math.PI / 2;
+    warnBand.position.set(0, barrelY, -0.28);
+    root.add(warnBand);
+
+    // Top Picatinny rail for optional optics
+    addPicatinnyRail(root, 0.02, -0.18, 0.064, 0.028, darkMetal);
+
+    // Front iron sight ladder post
+    const frontPost = new THREE.Mesh(new RoundedBoxGeometry(0.008, 0.042, 0.01, 1, 0.002), darkMetal);
+    frontPost.position.set(0, barrelY + 0.056, -0.33);
+    root.add(frontPost);
+
+    // Rear pistol grip + trigger guard
+    const rearGrip = new THREE.Mesh(new RoundedBoxGeometry(0.03, 0.11, 0.042, 2, 0.005), gripRubber);
+    rearGrip.position.set(0, -0.052, -0.02);
+    rearGrip.rotation.x = 0.24;
+    root.add(rearGrip);
+
+    // Forward support handle
+    const fwdGrip = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.1, 0.036, 2, 0.005), gripRubber);
+    fwdGrip.position.set(0, -0.05, foreHandZ);
+    fwdGrip.rotation.x = -0.12;
+    root.add(fwdGrip);
+
+    // Loaded RPG warhead protruding from muzzle (animated on reload as magMesh!)
+    const warheadGrp = new THREE.Group();
+    const warheadStem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.08, 12), darkMetal);
+    warheadStem.rotation.x = Math.PI / 2;
+    warheadStem.position.set(0, 0, -0.03);
+    const warheadBulb = new THREE.Mesh(
+      latheAlongZ(
+        [
+          [0.022, 0.0],
+          [0.056, 0.05],
+          [0.056, 0.11],
+          [0.026, 0.18],
+          [0.006, 0.23]
+        ],
+        16
+      ),
+      new THREE.MeshStandardMaterial({ color: 0x3b4432, roughness: 0.42, metalness: 0.45 })
+    );
+    warheadBulb.position.set(0, 0, -0.05);
+    const warheadStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.057, 0.018, 16), accent);
+    warheadStripe.rotation.x = Math.PI / 2;
+    warheadStripe.position.set(0, 0, -0.13);
+    warheadGrp.add(warheadStem, warheadBulb, warheadStripe);
+    warheadGrp.position.set(0, barrelY, -0.35);
+    root.add(warheadGrp);
+    magMesh = warheadGrp;
   } else {
     // --- RIFLES, SMGs, SHOTGUNS, LMGs, DMRs ---
     const isLong = isDmr || isLmg || isShotgun;
@@ -1058,23 +1154,25 @@ export function buildDetailedWeaponMesh(
   const heavy = spec.muzzleType === 'heavy_barrel';
   const actualBarrelLen = barrelLen * (heavy ? 1.2 : 1.0);
   const bRad = isShotgun ? 0.0165 : heavy ? 0.0135 : isPistol ? 0.0095 : 0.011;
-  const barrel = new THREE.Mesh(
-    latheAlongZ(
-      [
-        [bRad * 1.15, 0],
-        [bRad * 1.15, actualBarrelLen * 0.3],
-        [bRad, actualBarrelLen * 0.36],
-        [bRad, actualBarrelLen]
-      ],
-      18
-    ),
-    barrelSteel
-  );
-  barrel.position.set(0, barrelY, barrelStartZ);
-  root.add(barrel);
+  if (!isLauncher) {
+    const barrel = new THREE.Mesh(
+      latheAlongZ(
+        [
+          [bRad * 1.15, 0],
+          [bRad * 1.15, actualBarrelLen * 0.3],
+          [bRad, actualBarrelLen * 0.36],
+          [bRad, actualBarrelLen]
+        ],
+        18
+      ),
+      barrelSteel
+    );
+    barrel.position.set(0, barrelY, barrelStartZ);
+    root.add(barrel);
+  }
 
   let tipZ = barrelStartZ - actualBarrelLen;
-  if (spec.suppressed || spec.muzzleType === 'suppressor') {
+  if (!isLauncher && (spec.suppressed || spec.muzzleType === 'suppressor')) {
     const supLen = isPistol ? 0.14 : 0.19;
     const supRad = isPistol ? 0.016 : 0.021;
     const supGeo = latheAlongZ(
@@ -1234,8 +1332,13 @@ export class WeaponViewmodel {
     this.muzzleTip = built.muzzleTip;
 
     const isPistol = spec.category === 'pistol';
-    this.adsPos.set(0, -built.opticCenterY, isPistol ? -0.32 : -0.26);
-    this.hipPos.set(isPistol ? 0.17 : 0.21, isPistol ? -0.175 : -0.2, isPistol ? -0.37 : -0.44);
+    const isLauncher = spec.category === 'launcher';
+    this.adsPos.set(0, -built.opticCenterY, isPistol ? -0.32 : isLauncher ? -0.22 : -0.26);
+    this.hipPos.set(
+      isPistol ? 0.17 : isLauncher ? 0.25 : 0.21,
+      isPistol ? -0.175 : isLauncher ? -0.19 : -0.2,
+      isPistol ? -0.37 : isLauncher ? -0.4 : -0.44
+    );
   }
 
   public getMuzzleWorldPosition(): THREE.Vector3 {

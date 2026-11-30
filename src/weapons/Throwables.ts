@@ -27,6 +27,31 @@ interface ActiveProximityMine {
   triggered: boolean;
 }
 
+interface ActiveRocket {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  blastRadius: number;
+  maxDamage: number;
+  destructionPower: number;
+  ownerTeam: Team;
+  ownerName: string;
+  weaponLabel: string;
+  isPlayer: boolean;
+  mesh: THREE.Group;
+  life: number;
+  smokeTimer: number;
+}
+
+const SHARED_ROCKET_BODY_GEO = new THREE.CylinderGeometry(0.032, 0.032, 0.36, 8);
+SHARED_ROCKET_BODY_GEO.rotateX(Math.PI / 2);
+const SHARED_ROCKET_NOSE_GEO = new THREE.ConeGeometry(0.052, 0.2, 8);
+SHARED_ROCKET_NOSE_GEO.rotateX(-Math.PI / 2);
+const SHARED_ROCKET_FLAME_GEO = new THREE.ConeGeometry(0.04, 0.22, 6);
+SHARED_ROCKET_FLAME_GEO.rotateX(Math.PI / 2);
+const SHARED_ROCKET_BODY_MAT = new THREE.MeshStandardMaterial({ color: 0x3b4432, roughness: 0.45, metalness: 0.55 });
+const SHARED_ROCKET_NOSE_MAT = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.35, metalness: 0.5 });
+const SHARED_ROCKET_FLAME_MAT = new THREE.MeshBasicMaterial({ color: 0xffa733 });
+
 export interface ExplosionCallback {
   onExplosionDamage: (
     center: THREE.Vector3,
@@ -50,6 +75,7 @@ export class ThrowablesSystem {
 
   private active: ActiveGrenade[] = [];
   private mines: ActiveProximityMine[] = [];
+  private rockets: ActiveRocket[] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -76,6 +102,10 @@ export class ThrowablesSystem {
       this.scene.remove(m.mesh);
     }
     this.mines = [];
+    for (const r of this.rockets) {
+      this.scene.remove(r.mesh);
+    }
+    this.rockets = [];
   }
 
   public throwGrenade(
@@ -369,5 +399,111 @@ export class ThrowablesSystem {
         );
       }
     }
+    // Update flying rockets (continuous raycast anti-tunneling + bot proximity)
+    const stepDir = new THREE.Vector3();
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.life -= dt;
+      r.vel.y -= 2.6 * dt; // subtle realistic rocket drop
+      const stepDist = r.vel.length() * dt;
+      stepDir.copy(r.vel).normalize();
+
+      let impactPos: THREE.Vector3 | null = null;
+      const wallHit = this.physics.castStaticRay(r.pos, stepDir, stepDist + 0.18);
+      if (wallHit) {
+        impactPos = wallHit.point.clone().addScaledVector(stepDir, -0.08);
+      } else {
+        r.pos.addScaledVector(r.vel, dt);
+        if (bots) {
+          for (const b of bots) {
+            if (!b.alive) continue;
+            if (!isFfa && b.team === r.ownerTeam) continue;
+            const dx = b.position.x - r.pos.x;
+            const dz = b.position.z - r.pos.z;
+            const dy = b.position.y + 0.95 - r.pos.y;
+            if (dx * dx + dz * dz < 0.72 * 0.72 && Math.abs(dy) < 1.05) {
+              impactPos = r.pos.clone();
+              break;
+            }
+          }
+        }
+        if (!impactPos && r.life <= 0) {
+          impactPos = r.pos.clone();
+        }
+      }
+
+      if (impactPos) {
+        this.scene.remove(r.mesh);
+        this.rockets.splice(i, 1);
+        this.destruction.blastRadius(impactPos, 2.55, r.destructionPower);
+        this.vfx.spawnExplosion(impactPos, r.blastRadius);
+        this.vfx.addCameraShake(0.85);
+        this.audio.playExplosion(impactPos, false);
+        this.callbacks.onExplosionDamage(
+          impactPos,
+          r.blastRadius,
+          r.maxDamage,
+          r.ownerTeam,
+          r.ownerName,
+          r.weaponLabel,
+          r.isPlayer
+        );
+        continue;
+      }
+
+      r.mesh.position.copy(r.pos);
+      r.mesh.lookAt(r.pos.x + stepDir.x, r.pos.y + stepDir.y, r.pos.z + stepDir.z);
+
+      r.smokeTimer -= dt;
+      if (r.smokeTimer <= 0) {
+        r.smokeTimer = 0.045;
+        this.vfx.spawnMuzzleSmoke(r.pos, stepDir.clone().negate());
+      }
+    }
+  }
+
+  public fireRocket(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    speed: number,
+    blastRadius: number,
+    maxDamage: number,
+    destructionPower: number,
+    ownerTeam: Team,
+    ownerName: string,
+    weaponLabel: string,
+    isPlayer: boolean
+  ): THREE.Vector3 {
+    const closeWall = this.physics.castStaticRay(origin, dir, 0.8);
+    const startPos = origin.clone().addScaledVector(dir, closeWall ? Math.max(0.12, closeWall.distance - 0.1) : 0.75);
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(SHARED_ROCKET_BODY_GEO, SHARED_ROCKET_BODY_MAT);
+    const nose = new THREE.Mesh(SHARED_ROCKET_NOSE_GEO, SHARED_ROCKET_NOSE_MAT);
+    nose.position.z = 0.26;
+    const flame = new THREE.Mesh(SHARED_ROCKET_FLAME_GEO, SHARED_ROCKET_FLAME_MAT);
+    flame.position.z = -0.26;
+    grp.add(body, nose, flame);
+    grp.position.copy(startPos);
+    grp.lookAt(startPos.x + dir.x, startPos.y + dir.y, startPos.z + dir.z);
+    this.scene.add(grp);
+
+    this.vfx.spawnMuzzleSmoke(startPos, dir);
+    this.rockets.push({
+      pos: startPos,
+      vel: dir.clone().normalize().multiplyScalar(speed),
+      blastRadius,
+      maxDamage,
+      destructionPower,
+      ownerTeam,
+      ownerName,
+      weaponLabel,
+      isPlayer,
+      mesh: grp,
+      life: 4.5,
+      smokeTimer: 0.02
+    });
+
+    const hit = this.physics.castStaticRay(origin, dir, 120);
+    return hit ? hit.point : origin.clone().addScaledVector(dir, 60);
   }
 }
