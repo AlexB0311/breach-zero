@@ -230,7 +230,7 @@ export class MenuUI {
     }
 
     // Command Hub Tab Switching with L1 / R1!
-    const tabs: HubTab[] = ['play', 'armory', 'career'];
+    const tabs: HubTab[] = ['play', 'armory', 'online', 'career'];
     if (g.menuPrevTab || g.menuNextTab) {
       const idx = tabs.indexOf(this.activeTab);
       const next = (idx + (g.menuNextTab ? 1 : -1) + tabs.length) % tabs.length;
@@ -759,11 +759,22 @@ export class MenuUI {
 
     document.getElementById('btn-copy-code')!.addEventListener('click', () => {
       const code = document.getElementById('net-room-code')!.textContent || '';
-      navigator.clipboard?.writeText(code).catch(() => {});
+      const shareUrl = `https://alexb0311.github.io/breach-zero/?room=${encodeURIComponent(code)}`;
+      navigator.clipboard?.writeText(shareUrl).catch(() => {});
       const b = document.getElementById('btn-copy-code')!;
-      b.textContent = 'Copié';
-      setTimeout(() => (b.textContent = 'Copier'), 1400);
+      b.textContent = 'Lien copié';
+      setTimeout(() => (b.textContent = 'Copier'), 1600);
     });
+
+    try {
+      const roomParam = new URLSearchParams(window.location.search).get('room');
+      if (roomParam && roomParam.trim().length >= 4) {
+        (document.getElementById('net-join-code') as HTMLInputElement).value = roomParam.trim().toUpperCase();
+        setTimeout(() => this.openTab('online'), 200);
+      }
+    } catch {
+      // ignore
+    }
 
     document.querySelectorAll('#net-team-switch .seg').forEach((btn) => {
       btn.addEventListener('click', () => {
