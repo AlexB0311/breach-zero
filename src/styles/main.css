@@ -1127,6 +1127,12 @@ html, body {
   backdrop-filter: blur(8px);
   align-items: center;
   justify-content: center;
+  z-index: 25;
+}
+
+#settings-modal,
+#controls-modal {
+  z-index: 35;
 }
 
 .modal-card {

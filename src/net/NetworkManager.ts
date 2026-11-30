@@ -90,6 +90,11 @@ export interface NetworkCallbacks {
 const PEER_PREFIX = 'breachzero-v4-';
 
 const PEER_OPTIONS = {
+  host: '0.peerjs.com',
+  port: 443,
+  path: '/',
+  secure: true,
+  pingInterval: 5000,
   debug: 0,
   config: {
     iceServers: [
@@ -113,7 +118,7 @@ const PEER_OPTIONS = {
         credential: 'openrelayproject'
       }
     ],
-    iceCandidatePoolSize: 6
+    iceCandidatePoolSize: 8
   }
 };
 
