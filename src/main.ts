@@ -47,17 +47,20 @@ import { TouchControls } from './input/TouchControls';
 
 type AppState = 'menu' | 'playing' | 'paused' | 'ended';
 
-const CONFIG_KEY = 'breach_zero_cfg_v41';
+const CONFIG_KEY = 'breach_zero_cfg_v5';
+
+const ALLOWED_MODES: GameMode[] = ['tdm', 'domination', 'gungame'];
+const ALLOWED_MAPS: MapId[] = ['horizon_outpost', 'alpine_chalet', 'metro_labs', 'port_kraken'];
 
 const DEFAULT_CONFIG: GameConfig = {
-  mode: 'domination',
+  mode: 'tdm',
   mapId: 'horizon_outpost',
   operatorId: 'viper',
   activeLoadoutId: 'class_1',
   playerName: 'ALPHA-1',
   playerTeam: 'alpha',
   difficulty: 1,
-  botsPerTeam: 5,
+  botsPerTeam: TouchControls.isTouchCapable() ? 4 : 5,
   scoreLimitTdm: 35,
   scoreLimitDom: 200,
   scoreLimitCtf: 3,
@@ -162,7 +165,13 @@ class BreachZeroApp {
   private loadConfig(): GameConfig {
     try {
       const raw = localStorage.getItem(CONFIG_KEY);
-      if (raw) return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      if (raw) {
+        const parsed = { ...DEFAULT_CONFIG, ...JSON.parse(raw) } as GameConfig;
+        if (!ALLOWED_MODES.includes(parsed.mode)) parsed.mode = 'tdm';
+        if (!ALLOWED_MAPS.includes(parsed.mapId)) parsed.mapId = 'horizon_outpost';
+        parsed.operatorId = 'viper';
+        return parsed;
+      }
     } catch {
       // ignore
     }

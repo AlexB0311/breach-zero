@@ -19,19 +19,32 @@ test('VFXSystem uses pre-allocated PointLight pool and never instantiates PointL
   );
 });
 
-test('NetworkManager configures STUN+TURN ICE servers, JSON serialization, and resets offline on failure', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/net/NetworkManager.ts'), 'utf8');
-  assert.match(src, /iceServers/, 'NetworkManager must configure ICE servers');
-  assert.match(src, /turn:/, 'NetworkManager must include TURN fallback for symmetric NAT / mobile 4G');
-  assert.match(src, /serialization:\s*'json'/, 'NetworkManager must use reliable JSON serialization');
-  assert.match(src, /joinTimeout/, 'NetworkManager must enforce a join timeout');
-  assert.match(src, /bots_sync/, 'NetworkManager must support host-to-client AI bot sync');
+test('TacticalAI updates dead bot visuals so killed bots collapse cleanly instead of freezing', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/ai/TacticalAI.ts'), 'utf8');
+  assert.match(
+    src,
+    /if\s*\(!bot\.alive\)\s*\{\s*bot\.updateVisuals\(dt,\s*0\);/,
+    'TacticalAI must call bot.updateVisuals(dt, 0) for dead bots'
+  );
 });
 
-test('MapBuilder registers 6 maps including flagship large map HORIZON OUTPOST', () => {
+test('BotEntity uses shared low-poly geometries for maximum mobile FPS', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/entities/BotEntity.ts'), 'utf8');
+  assert.match(src, /SHARED_BOT_GEO/, 'BotEntity must share low-poly geometries across all bots');
+  assert.doesNotMatch(src, /RoundedBoxGeometry/, 'BotEntity must not allocate heavy RoundedBoxGeometry per bot');
+});
+
+test('MapBuilder registers 4 streamlined maps without Citadel Bank or Villa Kilo', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/map/MapBuilder.ts'), 'utf8');
-  assert.match(src, /horizon_outpost/, 'MapBuilder must register horizon_outpost');
-  assert.match(src, /buildHorizonOutpost/, 'MapBuilder must wire buildHorizonOutpost');
+  const mapsStart = src.indexOf('export const MAPS');
+  const mapsEnd = src.indexOf('export interface BuiltMap');
+  const mapsBlock = src.slice(mapsStart, mapsEnd);
+  assert.match(mapsBlock, /horizon_outpost/);
+  assert.match(mapsBlock, /alpine_chalet/);
+  assert.match(mapsBlock, /metro_labs/);
+  assert.match(mapsBlock, /port_kraken/);
+  assert.doesNotMatch(mapsBlock, /citadel_bank/);
+  assert.doesNotMatch(mapsBlock, /villa_kilo/);
 });
 
 test('Mobile touch buttons are compact and slightly translucent', () => {

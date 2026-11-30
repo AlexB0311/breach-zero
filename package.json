@@ -1,7 +1,7 @@
 {
   "name": "breach-zero",
-  "version": "4.1.0",
-  "description": "BREACH // ZERO v4.1 Operation Velocity: High-FPS Tactical 3D FPS (Mobile Touch + DualShock PS4/PS5 + Android APK + 6 Maps incl. Horizon Outpost + 6 Modes + 12 Operators + 16 Weapons + Live 3D Gunsmith + Online P2P WebRTC)",
+  "version": "5.0.0",
+  "description": "BREACH // ZERO v5.0 Core Edition: Ultra-Fluid Tactical 3D FPS (Low-Poly Soldiers, 4 Maps, 3 Modes, Customizable Classes, Mobile Touch + DualShock + Android APK)",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

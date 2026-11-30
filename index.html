@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://*.peerjs.com wss://*.peerjs.com https://0.peerjs.com wss://0.peerjs.com;" />
-  <title>BREACH // ZERO v4.1 — Operation Velocity</title>
+  <title>BREACH // ZERO v5.0 — Core Edition</title>
 </head>
 <body>
   <div id="viewport"></div>
@@ -247,7 +247,7 @@
   <!-- LOADING SCREEN -->
   <div id="loading-screen">
     <div class="ld-brand">BREACH<span>//</span>ZERO</div>
-    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V4.1 VELOCITY...</div>
+    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V5.0 CORE EDITION...</div>
     <div class="ld-bar"><div class="ld-bar-fill" id="loading-fill"></div></div>
   </div>
 
@@ -258,14 +258,14 @@
       <div class="hub-brand">
         <span class="hub-mark" aria-hidden="true"></span>
         <div class="hub-logo">BREACH<span>//</span>ZERO</div>
-        <span class="hub-ver">4.1</span>
+        <span class="hub-ver">5.0</span>
       </div>
 
       <nav class="hub-nav" id="hub-nav">
         <button class="hub-tab active" data-tab="play">Jouer</button>
         <button class="hub-tab" data-tab="armory">Armurerie</button>
-        <button class="hub-tab" data-tab="operators">Opérateurs</button>
-        <button class="hub-tab" data-tab="online" id="tab-btn-online">Multijoueur</button>
+        <button class="hub-tab hidden" data-tab="operators">Opérateurs</button>
+        <button class="hub-tab hidden" data-tab="online" id="tab-btn-online">Multijoueur</button>
         <button class="hub-tab" data-tab="career">Carrière</button>
       </nav>
 
@@ -290,26 +290,23 @@
       <section class="tab-panel active" id="tab-play">
         <div class="play-stage-bottom">
           <div class="play-hero-meta">
-            <div class="play-hero-eyebrow" id="play-map-tag">Chalet 3 étages · Hiver</div>
-            <h1 class="play-hero-title" id="play-map-title">Alpine Chalet</h1>
-            <p class="play-hero-desc" id="play-map-desc">Cheminée centrale, cave à vin, garage motoneige et chutes de neige.</p>
+            <div class="play-hero-eyebrow" id="play-map-tag">GRANDE CARTE</div>
+            <h1 class="play-hero-title" id="play-map-title">Horizon Outpost</h1>
+            <p class="play-hero-desc" id="play-map-desc">Base 108m · Héliport, Hangar 2 étages, Tour Sniper &amp; Caserne.</p>
           </div>
 
           <div class="play-dock">
             <div class="dock-row-top">
               <div class="dock-group maps-group">
-                <span class="dock-lbl">Carte</span>
+                <span class="dock-lbl">Carte (4)</span>
                 <div class="map-strip" id="menu-maps"></div>
               </div>
               <div class="dock-divider"></div>
               <div class="dock-group modes-group">
-                <span class="dock-lbl">Mode de jeu</span>
+                <span class="dock-lbl">Mode de jeu (3)</span>
                 <div class="mode-strip" id="menu-modes">
-                  <button class="pill-opt active" data-mode="domination">Conquête</button>
-                  <button class="pill-opt" data-mode="hardpoint">Point Strat.</button>
-                  <button class="pill-opt" data-mode="bomb">Bombe R6</button>
-                  <button class="pill-opt" data-mode="ctf">Drapeau</button>
-                  <button class="pill-opt" data-mode="tdm">Match à Mort</button>
+                  <button class="pill-opt active" data-mode="tdm">Match à Mort</button>
+                  <button class="pill-opt" data-mode="domination">Conquête</button>
                   <button class="pill-opt" data-mode="gungame">Jeu d'Armes</button>
                 </div>
               </div>
@@ -412,11 +409,11 @@
           </div>
 
           <div id="armory-operator-pane" class="armory-fields hidden">
-            <div class="field-row">
+            <div class="field-row hidden">
               <label for="armory-op-select">Opérateur assigné</label>
               <select id="armory-op-select" class="sleek-select"></select>
             </div>
-            <div class="op-mini-dossier" id="armory-op-summary"></div>
+            <div class="op-mini-dossier hidden" id="armory-op-summary"></div>
             <div class="field-row">
               <label>Grenade tactique</label>
               <div class="seg-clean full" id="armory-throwable">
