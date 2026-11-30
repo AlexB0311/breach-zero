@@ -25,12 +25,14 @@ interface FlyingTracer {
   remainingDist: number;
 }
 
-interface FlashLightEffect {
+interface FlashLightSlot {
   light: THREE.PointLight;
   life: number;
   maxLife: number;
   startIntensity: number;
 }
+
+const MAX_PARTICLES = 100;
 
 export class VFXSystem {
   private scene: THREE.Scene;
@@ -40,17 +42,21 @@ export class VFXSystem {
   private particles: TransientParticle[] = [];
   private tracers: FlyingTracer[] = [];
   private decals: THREE.Mesh[] = [];
-  private flashLights: FlashLightEffect[] = [];
+  private flashLightPool: FlashLightSlot[] = [];
+  private nextFlashSlot = 0;
   public smokeClouds: SmokeCloud[] = [];
   public cameraShake = 0;
 
   private sharedUnitBox = new THREE.BoxGeometry(1, 1, 1);
   private sharedDebrisChunk = new THREE.DodecahedronGeometry(0.62, 0);
-  private sharedSphere = new THREE.SphereGeometry(0.11, 8, 6);
-  private sharedCasing = new THREE.CylinderGeometry(0.007, 0.007, 0.024, 8);
+  private sharedSphere = new THREE.SphereGeometry(0.11, 6, 5);
+  private sharedExplosionSphere = new THREE.SphereGeometry(0.55, 10, 8);
+  private sharedCasing = new THREE.CylinderGeometry(0.007, 0.007, 0.024, 6);
   private sharedDecalPlane = new THREE.PlaneGeometry(1, 1);
-  private sharedRingGeo = new THREE.RingGeometry(0.45, 0.72, 28);
+  private sharedRingGeo = new THREE.RingGeometry(0.45, 0.72, 24);
   private sharedTracerGeo: THREE.CylinderGeometry;
+  private sharedBloodMat = new THREE.MeshBasicMaterial({ color: 0x8e0808 });
+  private sparkMatCache = new Map<number, THREE.MeshBasicMaterial>();
 
   constructor(scene: THREE.Scene, mats: MaterialLibrary, physics: PhysicsWorld) {
     this.scene = scene;
@@ -60,19 +66,62 @@ export class VFXSystem {
     // Ultra-thin, short realistic supersonic tracer streak (NOT a thick Star Wars laser!)
     this.sharedTracerGeo = new THREE.CylinderGeometry(0.0026, 0.0014, 1.9, 4);
     this.sharedTracerGeo.rotateX(Math.PI / 2);
+
+    // Pre-allocate 2 permanent explosion PointLights at intensity=0 so NUM_POINT_LIGHTS NEVER changes at runtime
+    // (eliminates the 300-1500ms Three.js PBR shader recompilation freeze on every grenade detonation!)
+    for (let i = 0; i < 2; i++) {
+      const light = new THREE.PointLight(0xff9b38, 0, 22, 1.8);
+      light.position.set(0, -100, 0);
+      this.scene.add(light);
+      this.flashLightPool.push({ light, life: 0, maxLife: 0.36, startIntensity: 14 });
+    }
+  }
+
+  private getSparkMat(color: number): THREE.MeshBasicMaterial {
+    let m = this.sparkMatCache.get(color);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color });
+      this.sparkMatCache.set(color, m);
+    }
+    return m;
+  }
+
+  private pushParticle(p: TransientParticle): void {
+    if (this.particles.length >= MAX_PARTICLES) {
+      const old = this.particles.shift();
+      if (old) this.removeParticleMesh(old.mesh);
+    }
+    this.particles.push(p);
+  }
+
+  private removeParticleMesh(mesh: THREE.Object3D): void {
+    this.scene.remove(mesh);
+    const mat = (mesh as THREE.Mesh | THREE.Sprite).material as THREE.Material | undefined;
+    if (mat && mat.userData?.disposable) {
+      mat.dispose();
+    }
   }
 
   public clear(): void {
-    for (const p of this.particles) this.scene.remove(p.mesh);
+    for (const p of this.particles) this.removeParticleMesh(p.mesh);
     this.particles = [];
-    for (const t of this.tracers) this.scene.remove(t.mesh);
+    for (const t of this.tracers) {
+      this.scene.remove(t.mesh);
+      (t.mesh.material as THREE.Material).dispose();
+    }
     this.tracers = [];
     for (const d of this.decals) this.scene.remove(d);
     this.decals = [];
-    for (const f of this.flashLights) this.scene.remove(f.light);
-    this.flashLights = [];
+    for (const f of this.flashLightPool) {
+      f.life = 0;
+      f.light.intensity = 0;
+      f.light.position.set(0, -100, 0);
+    }
     for (const sc of this.smokeClouds) {
-      for (const s of sc.sprites) this.scene.remove(s.sprite);
+      for (const s of sc.sprites) {
+        this.scene.remove(s.sprite);
+        (s.sprite.material as THREE.Material).dispose();
+      }
     }
     this.smokeClouds = [];
     this.cameraShake = 0;
@@ -117,12 +166,13 @@ export class VFXSystem {
 
   public spawnMuzzleSmoke(pos: THREE.Vector3, dir: THREE.Vector3): void {
     const mat = this.mats.special.dustSprite.clone();
+    mat.userData.disposable = true;
     mat.opacity = 0.2;
     const sp = new THREE.Sprite(mat);
     sp.position.copy(pos).addScaledVector(dir, 0.14);
     sp.scale.setScalar(0.14);
     this.scene.add(sp);
-    this.particles.push({
+    this.pushParticle({
       mesh: sp,
       vel: dir.clone().multiplyScalar(0.55).add(new THREE.Vector3(0, 0.35, 0)),
       gravity: -0.2,
@@ -133,7 +183,7 @@ export class VFXSystem {
   }
 
   public spawnImpactSparks(pos: THREE.Vector3, normal: THREE.Vector3, count = 6, color = 0xffdc75): void {
-    const mat = new THREE.MeshBasicMaterial({ color });
+    const mat = this.getSparkMat(color);
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.sharedUnitBox, mat);
       m.scale.set(0.018, 0.018, 0.075);
@@ -150,7 +200,7 @@ export class VFXSystem {
         );
       m.lookAt(pos.clone().add(vel));
       this.scene.add(m);
-      this.particles.push({
+      this.pushParticle({
         mesh: m,
         vel,
         gravity: 14,
@@ -163,6 +213,7 @@ export class VFXSystem {
   public spawnDustBurst(pos: THREE.Vector3, normal: THREE.Vector3, count = 4, scale = 0.55): void {
     for (let i = 0; i < count; i++) {
       const mat = this.mats.special.dustSprite.clone();
+      mat.userData.disposable = true;
       mat.opacity = 0.42;
       const sp = new THREE.Sprite(mat);
       sp.position.copy(pos).addScaledVector(normal, 0.08);
@@ -172,7 +223,7 @@ export class VFXSystem {
         .clone()
         .multiplyScalar(0.9 + Math.random() * 1.5)
         .add(new THREE.Vector3((Math.random() - 0.5) * 1.2, Math.random() * 0.75, (Math.random() - 0.5) * 1.2));
-      this.particles.push({
+      this.pushParticle({
         mesh: sp,
         vel,
         gravity: -0.35,
@@ -221,7 +272,7 @@ export class VFXSystem {
         new THREE.Vector3(sx * 0.5, sy * 0.5, sz * 0.5),
         vel,
         angVel,
-        3.0 + Math.random() * 1.8,
+        2.6 + Math.random() * 1.4,
         0.28
       );
     }
@@ -241,15 +292,14 @@ export class VFXSystem {
       new THREE.Vector3(0.015, 0.015, 0.025),
       vel,
       new THREE.Vector3(14, 22, 10),
-      2.0,
+      1.8,
       0.45
     );
   }
 
-  public spawnBloodSpray(pos: THREE.Vector3, shotDir: THREE.Vector3, count = 13): void {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x8e0808 });
+  public spawnBloodSpray(pos: THREE.Vector3, shotDir: THREE.Vector3, count = 10): void {
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(this.sharedSphere, mat);
+      const m = new THREE.Mesh(this.sharedSphere, this.sharedBloodMat);
       m.scale.setScalar(0.22 + Math.random() * 0.42);
       m.position.copy(pos);
       this.scene.add(m);
@@ -257,7 +307,7 @@ export class VFXSystem {
         .clone()
         .multiplyScalar(1.7 + Math.random() * 3.6)
         .add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.5 + Math.random() * 2.0, (Math.random() - 0.5) * 2.2));
-      this.particles.push({
+      this.pushParticle({
         mesh: m,
         vel,
         gravity: 15,
@@ -299,23 +349,29 @@ export class VFXSystem {
 
   private pushDecal(mesh: THREE.Mesh): void {
     this.decals.push(mesh);
-    if (this.decals.length > 90) {
+    if (this.decals.length > 72) {
       const old = this.decals.shift();
       if (old) this.scene.remove(old);
     }
   }
 
   public spawnExplosion(pos: THREE.Vector3, radius = 5.5): void {
-    const light = new THREE.PointLight(0xff9b38, 14, radius * 3.8);
-    light.position.copy(pos).add(new THREE.Vector3(0, 0.4, 0));
-    this.scene.add(light);
-    this.flashLights.push({ light, life: 0.36, maxLife: 0.36, startIntensity: 14 });
+    // Reuse pre-allocated PointLight from pool — ZERO scene.add(light), ZERO shader recompile stall!
+    const slot = this.flashLightPool[this.nextFlashSlot % this.flashLightPool.length];
+    this.nextFlashSlot++;
+    slot.light.position.set(pos.x, pos.y + 0.45, pos.z);
+    slot.light.distance = Math.max(16, radius * 3.6);
+    slot.light.intensity = 15;
+    slot.startIntensity = 15;
+    slot.life = 0.36;
+    slot.maxLife = 0.36;
 
     const fireMat = new THREE.MeshBasicMaterial({ color: 0xffa630, transparent: true, opacity: 0.9 });
-    const fire = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), fireMat);
+    fireMat.userData.disposable = true;
+    const fire = new THREE.Mesh(this.sharedExplosionSphere, fireMat);
     fire.position.copy(pos);
     this.scene.add(fire);
-    this.particles.push({
+    this.pushParticle({
       mesh: fire,
       vel: new THREE.Vector3(0, 0.7, 0),
       gravity: 0,
@@ -324,14 +380,15 @@ export class VFXSystem {
       scaleGrow: radius * 1.35
     });
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       const sm = this.mats.special.smokeSprite.clone();
-      sm.color.setHex(i < 4 ? 0xff7b29 : 0x262930);
+      sm.userData.disposable = true;
+      sm.color.setHex(i < 3 ? 0xff7b29 : 0x262930);
       const sp = new THREE.Sprite(sm);
       sp.position.copy(pos);
       sp.scale.setScalar(1.1 + Math.random() * 0.85);
       this.scene.add(sp);
-      this.particles.push({
+      this.pushParticle({
         mesh: sp,
         vel: new THREE.Vector3(
           (Math.random() - 0.5) * 5.8,
@@ -339,9 +396,9 @@ export class VFXSystem {
           (Math.random() - 0.5) * 5.8
         ),
         gravity: -0.55,
-        life: 1.0 + Math.random() * 0.85,
-        maxLife: 1.85,
-        scaleGrow: 2.4
+        life: 0.9 + Math.random() * 0.75,
+        maxLife: 1.65,
+        scaleGrow: 2.3
       });
     }
 
@@ -353,11 +410,12 @@ export class VFXSystem {
       side: THREE.DoubleSide,
       depthWrite: false
     });
+    ringMat.userData.disposable = true;
     const shock = new THREE.Mesh(this.sharedRingGeo, ringMat);
     shock.rotation.x = -Math.PI / 2;
     shock.position.copy(pos).add(new THREE.Vector3(0, 0.15, 0));
     this.scene.add(shock);
-    this.particles.push({
+    this.pushParticle({
       mesh: shock,
       vel: new THREE.Vector3(0, 0.1, 0),
       gravity: 0,
@@ -366,7 +424,7 @@ export class VFXSystem {
       scaleGrow: radius * 2.2
     });
 
-    this.spawnImpactSparks(pos, new THREE.Vector3(0, 1, 0), 18, 0xffd166);
+    this.spawnImpactSparks(pos, new THREE.Vector3(0, 1, 0), 12, 0xffd166);
   }
 
   public spawnSmokeGrenadeCloud(pos: THREE.Vector3, duration = 14): void {
@@ -377,11 +435,11 @@ export class VFXSystem {
       sprites: []
     };
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 16; i++) {
       const mat = this.mats.special.smokeSprite.clone();
       mat.opacity = 0.72;
       const sp = new THREE.Sprite(mat);
-      const angle = (i / 20) * Math.PI * 2 + Math.random() * 0.4;
+      const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
       const rad = Math.random() * 2.6;
       sp.position.set(
         pos.x + Math.cos(angle) * rad,
@@ -438,7 +496,7 @@ export class VFXSystem {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.scene.remove(p.mesh);
+        this.removeParticleMesh(p.mesh);
         this.particles.splice(i, 1);
         continue;
       }
@@ -452,15 +510,16 @@ export class VFXSystem {
       }
     }
 
-    for (let i = this.flashLights.length - 1; i >= 0; i--) {
-      const f = this.flashLights[i];
+    for (let i = 0; i < this.flashLightPool.length; i++) {
+      const f = this.flashLightPool[i];
+      if (f.life <= 0) continue;
       f.life -= dt;
       if (f.life <= 0) {
-        this.scene.remove(f.light);
-        this.flashLights.splice(i, 1);
-        continue;
+        f.life = 0;
+        f.light.intensity = 0;
+      } else {
+        f.light.intensity = f.startIntensity * (f.life / f.maxLife);
       }
-      f.light.intensity = f.startIntensity * (f.life / f.maxLife);
     }
 
     const now = performance.now() / 1000;
@@ -468,7 +527,10 @@ export class VFXSystem {
       const sc = this.smokeClouds[i];
       const rem = sc.expiresAt - now;
       if (rem <= 0) {
-        for (const s of sc.sprites) this.scene.remove(s.sprite);
+        for (const s of sc.sprites) {
+          this.scene.remove(s.sprite);
+          (s.sprite.material as THREE.Material).dispose();
+        }
         this.smokeClouds.splice(i, 1);
         continue;
       }

@@ -62,6 +62,7 @@ const CROSSHAIR_COLORS = [
 ];
 
 const MAP_SHORT_TAGS: Record<MapId, string> = {
+  horizon_outpost: 'Base 108m · Héliport',
   alpine_chalet: 'Chalet · Neige',
   metro_labs: 'Métro & Labo',
   villa_kilo: 'Maison 3 étages',

@@ -2,7 +2,13 @@ import * as THREE from 'three';
 
 export type Team = 'alpha' | 'bravo';
 export type GameMode = 'domination' | 'tdm' | 'bomb' | 'ctf' | 'hardpoint' | 'gungame';
-export type MapId = 'villa_kilo' | 'citadel_bank' | 'port_kraken' | 'alpine_chalet' | 'metro_labs';
+export type MapId =
+  | 'horizon_outpost'
+  | 'villa_kilo'
+  | 'citadel_bank'
+  | 'port_kraken'
+  | 'alpine_chalet'
+  | 'metro_labs';
 export type BombPhase = 'prep' | 'action' | 'planted' | 'round_end';
 export type OnlineRole = 'offline' | 'host' | 'client';
 export type Difficulty = 0 | 1 | 2;
