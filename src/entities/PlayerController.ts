@@ -227,6 +227,18 @@ export class PlayerController {
     this.viewmodel.setVisible(true);
   }
 
+  public resetInputs(): void {
+    this.keys.clear();
+    this.onLeftMouseUp();
+    this.analogForward = 0;
+    this.analogRight = 0;
+    this.analogSprint = false;
+    this.jumpQueued = false;
+    this.ads = false;
+    this.sprinting = false;
+    this.leanTarget = 0;
+  }
+
   public switchWeapon(slot: 'primary' | 'secondary'): void {
     if (this.activeSlot === slot || !this.alive) return;
     this.activeSlot = slot;

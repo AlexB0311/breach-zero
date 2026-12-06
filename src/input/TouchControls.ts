@@ -82,6 +82,8 @@ export class TouchControls {
   private fireLastY = 0;
   private firingLeft = false;
   private firingRight = false;
+  private fireLeftPointerId: number | null = null;
+  private contextPointerId: number | null = null;
 
   // Optional Gyroscope Aiming
   private gyroEnabled = false;
@@ -139,6 +141,10 @@ export class TouchControls {
     this.joyPointerId = null;
     this.lookPointerId = null;
     this.fireAimPointerId = null;
+    this.fireLeftPointerId = null;
+    this.contextPointerId = null;
+    this.lastAlpha = null;
+    this.lastBeta = null;
     this.firingLeft = false;
     this.firingRight = false;
     this.moveForward = 0;
@@ -151,6 +157,7 @@ export class TouchControls {
     this.joyKnob.style.transform = 'translate(-50%, -50%)';
     this.btnFireR.classList.remove('pressed');
     this.btnFireL.classList.remove('pressed');
+    this.root.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'));
     this.cb.onFireChange(false);
     this.cb.onInteractHoldChange(false);
   }
@@ -288,6 +295,7 @@ export class TouchControls {
     };
     this.joyZone.addEventListener('pointerup', endJoy);
     this.joyZone.addEventListener('pointercancel', endJoy);
+    this.joyZone.addEventListener('lostpointercapture', endJoy);
 
     // --- RIGHT HALF-SCREEN PRECISION TOUCH AIMING ---
     this.lookZone.addEventListener('pointerdown', (e) => {
@@ -316,6 +324,7 @@ export class TouchControls {
     };
     this.lookZone.addEventListener('pointerup', endLook);
     this.lookZone.addEventListener('pointercancel', endLook);
+    this.lookZone.addEventListener('lostpointercapture', endLook);
   }
 
   private bindButtons(): void {
@@ -325,6 +334,7 @@ export class TouchControls {
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        el.setPointerCapture(e.pointerId);
         this.cb.onTouchActivity();
         el.classList.add('pressed');
         fn();
@@ -332,10 +342,12 @@ export class TouchControls {
       const rel = () => el.classList.remove('pressed');
       el.addEventListener('pointerup', rel);
       el.addEventListener('pointercancel', rel);
+      el.addEventListener('lostpointercapture', rel);
     };
 
     // Right Fire Button: supports Aim-While-Firing (drag thumb on fire button to track moving targets!)
     this.btnFireR.addEventListener('pointerdown', (e) => {
+      if (this.fireAimPointerId !== null) return;
       e.preventDefault();
       e.stopPropagation();
       this.cb.onTouchActivity();
@@ -369,11 +381,15 @@ export class TouchControls {
     };
     this.btnFireR.addEventListener('pointerup', endFireR);
     this.btnFireR.addEventListener('pointercancel', endFireR);
+    this.btnFireR.addEventListener('lostpointercapture', endFireR);
 
     // Left Fire Button (Claw-grip index trigger)
     this.btnFireL.addEventListener('pointerdown', (e) => {
+      if (this.fireLeftPointerId !== null) return;
       e.preventDefault();
       e.stopPropagation();
+      this.fireLeftPointerId = e.pointerId;
+      this.btnFireL.setPointerCapture(e.pointerId);
       this.cb.onTouchActivity();
       this.firingLeft = true;
       this.btnFireL.classList.add('pressed');
@@ -383,29 +399,38 @@ export class TouchControls {
         this.updateFireState();
       }
     });
-    const endFireL = () => {
+    const endFireL = (e: PointerEvent) => {
+      if (e.pointerId !== this.fireLeftPointerId) return;
+      this.fireLeftPointerId = null;
       this.firingLeft = false;
       this.btnFireL.classList.remove('pressed');
       this.updateFireState();
     };
     this.btnFireL.addEventListener('pointerup', endFireL);
     this.btnFireL.addEventListener('pointercancel', endFireL);
+    this.btnFireL.addEventListener('lostpointercapture', endFireL);
 
     // Context Objective Button (supports both tap for Reinforce/Rappel AND hold for Plant/Defuse Bomb!)
     this.btnContext.addEventListener('pointerdown', (e) => {
+      if (this.contextPointerId !== null) return;
       e.preventDefault();
       e.stopPropagation();
+      this.contextPointerId = e.pointerId;
+      this.btnContext.setPointerCapture(e.pointerId);
       this.cb.onTouchActivity();
       this.btnContext.classList.add('pressed');
       this.cb.onInteractTap();
       this.cb.onInteractHoldChange(true);
     });
-    const endCtx = () => {
+    const endCtx = (e: PointerEvent) => {
+      if (e.pointerId !== this.contextPointerId) return;
+      this.contextPointerId = null;
       this.btnContext.classList.remove('pressed');
       this.cb.onInteractHoldChange(false);
     };
     this.btnContext.addEventListener('pointerup', endCtx);
     this.btnContext.addEventListener('pointercancel', endCtx);
+    this.btnContext.addEventListener('lostpointercapture', endCtx);
 
     tap('tb-ads', () => this.cb.onAdsToggle());
     tap('tb-jump', () => this.cb.onJump());
