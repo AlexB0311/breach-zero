@@ -1,8 +1,12 @@
 @echo off
 cd /d "%~dp0"
-if exist "release\BreachZero-win32-x64\BreachZero.exe" (
-  start "" "release\BreachZero-win32-x64\BreachZero.exe"
-) else (
-  echo Build introuvable. Lancement via npm start...
+if exist "node_modules\electron\dist\electron.exe" if exist "dist\index.html" (
+  start "" "node_modules\electron\dist\electron.exe" .
+  exit /b
+)
+if exist "node_modules\electron\dist\electron.exe" (
   npm start
+) else (
+  echo Dependances introuvables. Executer npm ci puis npm start.
+  pause
 )

@@ -870,9 +870,22 @@ class BreachZeroApp {
     }
   }
 
+  private resetGameplayInputs(): void {
+    this.player.resetInputs();
+    this.touch.resetInputs();
+    this.touchFiring = false;
+    this.touchHoldingInteract = false;
+    this.touchScoreboardOpen = false;
+    this.gamepadAdsWasHeld = false;
+    this.gamepadFiringWasHeld = false;
+    this.gamepadScoreboardWasHeld = false;
+    this.hud.setScoreboardVisible(false, '', '', 0, 0, this.gameMode.stats);
+  }
+
   private togglePause(): void {
     if (this.state === 'playing') {
       this.state = 'paused';
+      this.resetGameplayInputs();
       this.exitLock();
       this.touchFiring = false;
       this.touchHoldingInteract = false;
@@ -898,6 +911,7 @@ class BreachZeroApp {
 
   private returnToMenu(): void {
     this.state = 'menu';
+    this.resetGameplayInputs();
     this.exitLock();
     this.touchFiring = false;
     this.touchHoldingInteract = false;
@@ -1068,12 +1082,19 @@ class BreachZeroApp {
       this.armoryPinchDist = 0;
     });
 
+    const interruptGameplay = () => {
+      if (this.state === 'playing') this.togglePause();
+    };
+    window.addEventListener('blur', interruptGameplay);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) interruptGameplay();
+    });
+
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.renderer.renderer.domElement;
       if (this.state === 'playing') {
         if (!this.pointerLocked && this.player.alive && this.inputMode === 'kbm' && !this.shouldShowTouchControls()) {
-          this.player.keys.clear();
-          this.player.onLeftMouseUp();
+          this.resetGameplayInputs();
           this.menu.showLockPrompt(true);
         } else {
           this.menu.showLockPrompt(false);
@@ -1133,7 +1154,7 @@ class BreachZeroApp {
       if (this.state !== 'playing' && this.state !== 'paused') return;
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        this.togglePause();
+        if (!e.repeat) this.togglePause();
         return;
       }
 
