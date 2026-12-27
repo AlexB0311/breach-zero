@@ -122,6 +122,31 @@ const PEER_OPTIONS = {
   }
 };
 
+/**
+ * Tout message d'un autre joueur est nettoyé avant d'entrer dans le jeu : l'interface écrit
+ * les noms en HTML, un nom piégé ne doit jamais y devenir une balise.
+ * Le texte du chat garde sa ponctuation : il est affiché en texte brut.
+ */
+export function cleanNetMessage(raw: unknown): NetMessage | null {
+  if (!raw || typeof raw !== 'object' || typeof (raw as { type?: unknown }).type !== 'string') return null;
+  const isChat = (raw as { type: string }).type === 'chat';
+  const clean = (value: unknown, depth: number, key = ''): unknown => {
+    if (typeof value === 'string') {
+      const cut = value.slice(0, 200);
+      return isChat && key === 'text' ? cut : cut.replace(/[<>&"'`]/g, '');
+    }
+    if (!value || typeof value !== 'object' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return value;
+    if (depth > 8) return null;
+    if (Array.isArray(value)) return value.slice(0, 2000).map((v) => clean(v, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(value)) {
+      if (k !== '__proto__') out[k] = clean((value as Record<string, unknown>)[k], depth + 1, k);
+    }
+    return out;
+  };
+  return clean(raw, 0) as NetMessage;
+}
+
 export class NetworkManager {
   public role: OnlineRole = 'offline';
   public roomCode = '';
@@ -307,7 +332,10 @@ export class NetworkManager {
         }, 2500);
       });
 
-      conn.on('data', (raw) => this.handleClientMessage(raw as NetMessage));
+      conn.on('data', (raw) => {
+        const msg = cleanNetMessage(raw);
+        if (msg) this.handleClientMessage(msg);
+      });
       conn.on('close', () => {
         this.disconnect('HÔTE DÉCONNECTÉ · RETOUR HORS-LIGNE');
       });
@@ -407,7 +435,8 @@ export class NetworkManager {
     this.connections.set(conn.peer, conn);
 
     conn.on('data', (raw) => {
-      const msg = raw as NetMessage;
+      const msg = cleanNetMessage(raw);
+      if (!msg) return;
       if (msg.type === 'hello') {
         const alphaCnt = this.players.filter((p) => p.team === 'alpha').length;
         const bravoCnt = this.players.filter((p) => p.team === 'bravo').length;
@@ -415,15 +444,15 @@ export class NetworkManager {
         this.players = this.players.filter((p) => p.peerId !== conn.peer);
         this.players.push({
           peerId: conn.peer,
-          name: msg.name.slice(0, 16),
+          name: String(msg.name ?? '').slice(0, 16) || 'OPÉRATEUR',
           team: autoTeam,
-          operatorId: msg.operatorId,
+          operatorId: String(msg.operatorId ?? ''),
           isHost: false
         });
         this.emitLobbyUpdate();
       } else if (msg.type === 'switch_team') {
         const p = this.players.find((pl) => pl.peerId === conn.peer);
-        if (p) {
+        if (p && (msg.team === 'alpha' || msg.team === 'bravo')) {
           p.team = msg.team;
           this.emitLobbyUpdate();
         }
@@ -468,6 +497,6 @@ export class NetworkManager {
     else if (msg.type === 'hit') this.cb.onRemoteHit(msg);
     else if (msg.type === 'destruction') this.cb.onRemoteDestruction(msg.evt);
     else if (msg.type === 'mode_sync') this.cb.onModeSync(msg.scores, msg.timeRemaining);
-    else if (msg.type === 'chat') this.cb.onChat(msg.from, msg.team, msg.text);
+    else if (msg.type === 'chat') this.cb.onChat(String(msg.from).slice(0, 16), msg.team, String(msg.text).slice(0, 110));
   }
 }

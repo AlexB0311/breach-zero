@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -29,10 +29,17 @@ function startStaticServer(distDir) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
-      const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.replace(/^\/+/, ''));
+      let rel;
+      try {
+        rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.replace(/^\/+/, ''));
+      } catch {
+        res.writeHead(400);
+        res.end('Bad Request');
+        return;
+      }
       const fullPath = path.resolve(distDir, rel);
 
-      if (!fullPath.startsWith(distDir)) {
+      if (!fullPath.startsWith(distDir + path.sep)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -77,8 +84,19 @@ async function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       backgroundThrottling: false
     }
+  });
+
+  // La fenêtre du jeu ne quitte jamais le jeu : un lien web s'ouvre dans le navigateur.
+  const origin = `http://127.0.0.1:${started.port}`;
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (new URL(url).origin !== origin) event.preventDefault();
   });
 
   mainWindow.setMenuBarVisibility(false);
