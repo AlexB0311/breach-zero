@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MaterialLibrary } from '../engine/MaterialLibrary';
+import { OptionalModels } from '../engine/ModelAssetLoader';
 import { WeaponSpec } from '../types';
 
 export interface BuiltWeaponParts {
@@ -200,8 +201,8 @@ function buildSculptedHands(
   const rWrist = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 10), glove);
   rWrist.position.copy(rWristPt);
   rGrp.add(rWrist);
-  addLimbSegment(rGrp, rWristPt, rCuffPt, 0.037, 0.033, carbon);
-  addLimbSegment(rGrp, rCuffPt, rElbowPt, 0.048, 0.038, sleeve);
+  addLimbSegment(rGrp, rWristPt, rCuffPt, 0.044, 0.040, carbon);
+  addLimbSegment(rGrp, rCuffPt, rElbowPt, 0.068, 0.050, sleeve);
 
   parent.add(rGrp);
 
@@ -239,23 +240,23 @@ function buildSculptedHands(
   lWrist.position.copy(lWristPt);
   lGrp.add(lWrist);
 
-  const lCuffSeg = addLimbSegment(lGrp, lWristPt, lCuffPt, 0.035, 0.032, glove);
-  addLimbSegment(lGrp, lCuffPt, lElbowPt, 0.047, 0.037, sleeve);
+  const lCuffSeg = addLimbSegment(lGrp, lWristPt, lCuffPt, 0.043, 0.039, glove);
+  addLimbSegment(lGrp, lCuffPt, lElbowPt, 0.066, 0.049, sleeve);
 
   // Flush tactical wristwatch mounted directly in the wrist segment's local frame (ZERO floating!)
   const watchMount = new THREE.Group();
   watchMount.position.copy(lWristPt).lerp(lCuffPt, 0.58);
   watchMount.quaternion.copy(lCuffSeg.quaternion);
 
-  const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.0365, 0.0365, 0.02, 16), carbon);
+  const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.022, 16), carbon);
   watchMount.add(strap);
 
-  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.026, 0.011, 2, 0.003), carbon);
-  bezel.position.set(0, 0, -0.035);
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.028, 0.012, 2, 0.003), carbon);
+  bezel.position.set(0, 0, -0.042);
   watchMount.add(bezel);
 
-  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 14), mats.special.watchFace);
-  dial.position.set(0, 0, -0.041);
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.010, 14), mats.special.watchFace);
+  dial.position.set(0, 0, -0.049);
   dial.rotation.y = Math.PI;
   watchMount.add(dial);
 
@@ -1269,6 +1270,7 @@ export class WeaponViewmodel {
   private muzzleTip = new THREE.Object3D();
 
   private mats: MaterialLibrary;
+  private optionalModels?: OptionalModels;
   private currentWeapon: WeaponSpec | null = null;
 
   public adsBlend = 0;
@@ -1296,8 +1298,8 @@ export class WeaponViewmodel {
     this.group.add(this.weaponRoot);
     camera.add(this.group);
 
-    this.muzzleLight = new THREE.PointLight(0xffb84d, 0, 9);
-    this.muzzleLight.position.set(0.15, -0.05, -0.95);
+    this.muzzleLight = new THREE.PointLight(0xffb84d, 0, 7);
+    this.muzzleLight.position.set(0.05, -0.02, -1.25);
     this.group.add(this.muzzleLight);
 
     this.flashlight = new THREE.SpotLight(0xeef6ff, 0, 38, Math.PI / 5.8, 0.5, 1.3);
@@ -1319,10 +1321,81 @@ export class WeaponViewmodel {
     this.group.visible = v;
   }
 
+  public setOptionalModels(models: OptionalModels): void {
+    this.optionalModels = models;
+  }
+
   public equip(spec: WeaponSpec): void {
     this.currentWeapon = spec;
     this.inspectTimer = 0;
     this.weaponRoot.clear();
+
+    if (spec.id === 'r4c' && this.optionalModels?.weaponR4c) {
+      const root = new THREE.Group();
+      const glb = this.optionalModels.weaponR4c.clone(true);
+      glb.scale.setScalar(0.95);
+      let magNode: THREE.Object3D | null = null;
+      glb.traverse((obj) => {
+        if (obj.name.startsWith('R4C_Mag')) magNode = obj;
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.userData.noAO = true;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          const updated = mats.map((mat) => {
+            if (mat && (mat.name || '').toLowerCase().includes('r4clens')) {
+              const glass = (mat as THREE.MeshStandardMaterial).clone();
+              glass.transparent = true;
+              glass.opacity = 0.12;
+              glass.depthWrite = false;
+              glass.metalness = 0.04;
+              glass.roughness = 0.05;
+              glass.userData.disposable = true;
+              return glass;
+            }
+            return mat;
+          });
+          if (updated.some((m, i) => m !== mats[i])) {
+            mesh.material = Array.isArray(mesh.material) ? updated : updated[0];
+          }
+        }
+      });
+      root.add(glb);
+
+      // Attach thickened gloved tactical hands + wristwatch gripping the Blender R4-C
+      buildSculptedHands(root, this.mats, false, -0.27, -0.005);
+
+      const muzzleTip = new THREE.Object3D();
+      muzzleTip.position.set(0, 0.032, -0.64);
+      root.add(muzzleTip);
+
+      const muzzleFlash = new THREE.Group();
+      const mfGeo = new THREE.PlaneGeometry(0.10, 0.10);
+      const mf1 = new THREE.Mesh(mfGeo, this.mats.special.muzzleFlashMat);
+      mf1.userData.noAO = true;
+      const mf2 = mf1.clone();
+      mf2.rotation.y = Math.PI / 2;
+      mf2.userData.noAO = true;
+      const mf3 = mf1.clone();
+      mf3.rotation.z = Math.PI / 4;
+      mf3.userData.noAO = true;
+      muzzleFlash.add(mf1, mf2, mf3);
+      muzzleFlash.position.copy(muzzleTip.position);
+      muzzleFlash.visible = false;
+      root.add(muzzleFlash);
+
+      this.weaponRoot.add(root);
+      this.magMesh = magNode;
+      this.magRestY = magNode ? (magNode as THREE.Object3D).position.y : 0;
+      this.muzzleFlash = muzzleFlash;
+      this.laserBeam = null;
+      this.muzzleTip = muzzleTip;
+      this.adsPos.set(0, -0.102, -0.25);
+      this.hipPos.set(0.21, -0.20, -0.43);
+      return;
+    }
+
     const built = buildDetailedWeaponMesh(spec, this.mats, true);
     this.weaponRoot.add(built.root);
     this.magMesh = built.magMesh;
@@ -1356,9 +1429,10 @@ export class WeaponViewmodel {
     if (this.muzzleFlash) {
       this.muzzleFlash.visible = true;
       this.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
-      this.muzzleFlash.scale.setScalar(0.85 + Math.random() * 0.45);
+      const adsScale = this.adsBlend > 0.5 ? 0.55 : 0.9;
+      this.muzzleFlash.scale.setScalar(adsScale + Math.random() * 0.25);
     }
-    this.muzzleLight.intensity = this.currentWeapon?.suppressed ? 1.8 : 10.5;
+    this.muzzleLight.intensity = this.currentWeapon?.suppressed ? 1.2 : (this.adsBlend > 0.5 ? 2.6 : 4.2);
     this.muzzleTimer = 0.042;
   }
 

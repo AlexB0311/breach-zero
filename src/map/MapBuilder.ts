@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { MaterialLibrary } from '../engine/MaterialLibrary';
+import { disposeHierarchy } from '../engine/GraphicsUtils';
+import { OptionalModels } from '../engine/ModelAssetLoader';
 import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { DestructionSystem } from '../destruction/DestructionSystem';
 import { NavGraph } from './NavGraph';
 import { MapContext } from './MapProps';
-import { buildVillaKilo } from './maps/buildVillaKilo';
-import { buildCitadelBank } from './maps/buildCitadelBank';
 import { buildPortKraken } from './maps/buildPortKraken';
 import { buildAlpineChalet } from './maps/buildAlpineChalet';
 import { buildMetroLabs } from './maps/buildMetroLabs';
@@ -74,11 +74,17 @@ export class MapBuilder {
     private mats: MaterialLibrary,
     private physics: PhysicsWorld,
     private destruction: DestructionSystem,
-    private nav: NavGraph
+    private nav: NavGraph,
+    private optionalModels?: OptionalModels
   ) {}
+
+  public setOptionalModels(models: OptionalModels): void {
+    this.optionalModels = models;
+  }
 
   public buildMap(mapId: MapId): BuiltMap {
     if (this.currentRoot) {
+      disposeHierarchy(this.currentRoot);
       this.scene.remove(this.currentRoot);
       this.currentRoot = null;
     }
@@ -86,23 +92,26 @@ export class MapBuilder {
     this.destruction.clear();
     this.nav.clear();
 
-    const ctx = new MapContext(this.scene, this.mats, this.physics, this.destruction, `Map_${mapId}`);
+    const ctx = new MapContext(
+      this.scene,
+      this.mats,
+      this.physics,
+      this.destruction,
+      `Map_${mapId}`,
+      this.optionalModels
+    );
     this.currentRoot = ctx.root;
 
     const out =
-      mapId === 'horizon_outpost'
-        ? buildHorizonOutpost(ctx, this.nav)
-        : mapId === 'alpine_chalet'
+      mapId === 'alpine_chalet'
         ? buildAlpineChalet(ctx, this.nav)
         : mapId === 'metro_labs'
         ? buildMetroLabs(ctx, this.nav)
-        : mapId === 'citadel_bank'
-        ? buildCitadelBank(ctx, this.nav)
         : mapId === 'port_kraken'
         ? buildPortKraken(ctx, this.nav)
-        : buildVillaKilo(ctx, this.nav);
+        : buildHorizonOutpost(ctx, this.nav);
 
-    const hasBasement = mapId === 'alpine_chalet' || mapId === 'villa_kilo' || mapId === 'citadel_bank';
+    const hasBasement = mapId === 'alpine_chalet';
 
     return {
       id: mapId,

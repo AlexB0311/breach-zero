@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { MapContext } from '../MapProps';
+import { MapContext, MapBuildOutput } from '../MapProps';
 import { NavGraph } from '../NavGraph';
-import { MapBuildOutput } from './buildVillaKilo';
 import { RappelAnchor } from '../../types';
 
 /**
@@ -346,6 +345,20 @@ export function buildAlpineChalet(ctx: MapContext, nav: NavGraph): MapBuildOutpu
   nav.connect('f1_st', 'f1_lib', 'p_ch_f1_sw1');
   nav.connect('f1_master', 'gf_west', 'p_ch_hatch_m', true);
   nav.connect('gf_kitchen', 'b_wine', 'p_ch_hatch_k', true);
+
+  // --- v5.3 Atmospheric polish: soft cabin hearth volumetric glow, contact shadows & drifting ember dust ---
+  ctx.addVolumetricShaft(-1.5, 1.9, 1.6, 0.7, 3.2, 3.8, 0xffb26b, 0.15);
+  ctx.addVolumetricShaft(0.0, 5.6, 5.5, 1.1, 3.2, 3.6, 0xc8e4ff, 0.11);
+  ctx.addContactShadow(-1.5, 0.0, 3.0, 4.2, 2.4, 0.48);
+  ctx.addContactShadow(6.0, 0.0, 3.8, 3.6, 2.0, 0.44);
+  ctx.addAmbientMotes(55, 26, 22, 0.5, 5.8, 0xffe4bc, 0.16, 0.34);
+  ctx.addGroundDetails({
+    areaX: 30,
+    areaZ: 28,
+    seed: 202,
+    snowy: true,
+    hazardStrips: [[0.0, 0.0, 11.4, 3.8, 1.0]]
+  });
 
   return {
     rappelAnchors,

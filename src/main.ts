@@ -24,6 +24,8 @@ import {
   savePlayerProfile
 } from './config/loadouts';
 import { MaterialLibrary } from './engine/MaterialLibrary';
+import { disposeHierarchy } from './engine/GraphicsUtils';
+import { ModelAssetLoader, OptionalModels } from './engine/ModelAssetLoader';
 import { GameRenderer } from './engine/Renderer';
 import { PhysicsWorld } from './engine/PhysicsWorld';
 import { AudioEngine } from './audio/AudioEngine';
@@ -71,6 +73,10 @@ const DEFAULT_CONFIG: GameConfig = {
   fov: 84,
   volume: 0.8,
   quality: TouchControls.isTouchCapable() ? 1 : 2,
+  ambientOcclusion: !TouchControls.isTouchCapable(),
+  reducedMotion:
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
   invertY: false,
   holdAds: true,
   showFps: true,
@@ -95,6 +101,16 @@ class BreachZeroApp {
   public profile: PlayerProfile;
 
   private mats = new MaterialLibrary();
+  private modelLoader = new ModelAssetLoader();
+  private optionalModels: OptionalModels = {
+    operatorCore: null,
+    weaponAk12: null,
+    weaponR4c: null,
+    pineTree: null,
+    boulderRock: null,
+    vehicleBearcat: null,
+    tacticalCrate: null
+  };
   private renderer!: GameRenderer;
   private physics = new PhysicsWorld();
   private audio = new AudioEngine();
@@ -211,6 +227,13 @@ class BreachZeroApp {
       this.lastQuality = this.config.quality;
       this.renderer.setQuality(this.config.quality);
     }
+    this.renderer?.setComfortOptions({
+      ambientOcclusion: this.config.ambientOcclusion,
+      reducedMotion: this.config.reducedMotion
+    });
+    if (this.vfx) {
+      this.vfx.reducedMotion = this.config.reducedMotion;
+    }
     this.syncTouchControlsVisibility();
     if (this.net?.role === 'host') {
       this.net.updateHostSettings(
@@ -230,7 +253,26 @@ class BreachZeroApp {
   private updateArmoryWeaponPreview(spec: WeaponSpec): void {
     if (!this.renderer?.armoryWeaponAnchor) return;
     while (this.renderer.armoryWeaponAnchor.children.length > 0) {
-      this.renderer.armoryWeaponAnchor.remove(this.renderer.armoryWeaponAnchor.children[0]);
+      const child = this.renderer.armoryWeaponAnchor.children[0];
+      disposeHierarchy(child);
+      this.renderer.armoryWeaponAnchor.remove(child);
+    }
+    const glbWeapon =
+      spec.id === 'ak12'
+        ? this.optionalModels.weaponAk12
+        : spec.id === 'r4c'
+        ? this.optionalModels.weaponR4c
+        : null;
+    if (glbWeapon) {
+      const custom = glbWeapon.clone(true);
+      custom.scale.setScalar(spec.id === 'r4c' ? 1.24 : 1.12);
+      custom.rotation.y = Math.PI * 0.5;
+      custom.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(custom);
+      const center = box.getCenter(new THREE.Vector3());
+      custom.position.set(-center.x, -center.y + 0.03, -center.z);
+      this.renderer.armoryWeaponAnchor.add(custom);
+      return;
     }
     const { root, laserBeam, studioScale } = buildDetailedWeaponMesh(spec, this.mats, false);
     // Keep laser dot subtle in Armory showcase & exclude the 8m combat beam from bounding box centering!
@@ -547,24 +589,32 @@ class BreachZeroApp {
     window.addEventListener('resize', () => this.updateRotateHint());
     window.addEventListener('orientationchange', () => this.updateRotateHint());
 
-    this.menu.setLoadingProgress(10, 'INITIALISATION MOTEUR V4.1 VELOCITY...');
+    this.menu.setLoadingProgress(10, 'INITIALISATION MOTEUR V5.3.0 CORE EDITION...');
     const viewport = document.getElementById('viewport')!;
     this.renderer = new GameRenderer(viewport, this.config.fov, this.config.quality);
+    this.renderer.setComfortOptions({
+      ambientOcclusion: this.config.ambientOcclusion,
+      reducedMotion: this.config.reducedMotion
+    });
     this.audio.setVolume(this.config.volume);
 
     this.menu.setLoadingProgress(22, 'CHARGEMENT PHYSIQUE RAPIER3D WASM...');
     await this.physics.init();
 
-    this.menu.setLoadingProgress(35, 'CHARGEMENT 22 PACKS PBR PHOTO CC0 (POLY HAVEN)...');
+    this.menu.setLoadingProgress(35, 'CHARGEMENT 21 PACKS PBR WEBP CC0...');
     await this.mats.init(this.renderer.renderer.capabilities.getMaxAnisotropy(), (p) => {
-      this.menu.setLoadingProgress(35 + p * 45, 'CHARGEMENT TEXTURES PBR PHOTO CC0 (88 CARTES)...');
+      this.menu.setLoadingProgress(35 + p * 45, 'CHARGEMENT TEXTURES PBR WEBP (63 CARTES)...');
     });
 
-    this.menu.setLoadingProgress(83, 'CHARGEMENT 3 ENVIRONNEMENTS HDRI (CRÉPUSCULE, ALPES, BRUME)...');
+    this.menu.setLoadingProgress(83, 'CHARGEMENT 3 ENVIRONNEMENTS HDRI...');
     await this.renderer.loadEnvironmentHDRIs();
 
-    this.menu.setLoadingProgress(92, 'CONSTRUCTION DES 6 CARTES MULTI-ÉTAGES...');
+    // Optional Blender GLB models (silently skipped when absent -> 100% offline-safe)
+    this.optionalModels = await this.modelLoader.loadOptionalModels();
+
+    this.menu.setLoadingProgress(92, 'CONSTRUCTION DES 4 CARTES MULTI-ÉTAGES...');
     this.vfx = new VFXSystem(this.renderer.scene, this.mats, this.physics);
+    this.vfx.reducedMotion = this.config.reducedMotion;
     this.destruction = new DestructionSystem(
       this.renderer.scene,
       this.mats,
@@ -588,10 +638,12 @@ class BreachZeroApp {
       this.mats,
       this.physics,
       this.destruction,
-      this.nav
+      this.nav,
+      this.optionalModels
     );
 
     this.viewmodel = new WeaponViewmodel(this.renderer.camera, this.mats);
+    this.viewmodel.setOptionalModels(this.optionalModels);
     this.viewmodel.setVisible(false);
 
     this.ballistics = new Ballistics(this.destruction, this.vfx);
@@ -698,6 +750,7 @@ class BreachZeroApp {
         gunGameTier: this.gameMode.playerGunGameTier,
         weaponName: this.player.getCurrentWeapon().name,
         fps: Math.round(this.fpsSmooth),
+        renderStats: this.renderer.getRenderStats(),
         gpu: this.renderer.gpuName,
         playerHp: this.player.hp,
         operatorsCount: OPERATORS.length,
@@ -711,7 +764,7 @@ class BreachZeroApp {
       })
     };
 
-    this.menu.setLoadingProgress(100, 'OPÉRATION VELOCITY V4.1 · PRÊT AU DÉPLOIEMENT');
+    this.menu.setLoadingProgress(100, 'BREACH // ZERO V5.3.0 · PRÊT AU DÉPLOIEMENT');
     this.menu.hideLoading(this.renderer.gpuName);
     this.menu.showMainMenu(true);
 
@@ -814,6 +867,9 @@ class BreachZeroApp {
           this.mats,
           this.renderer.scene
         );
+        if (this.optionalModels.operatorCore) {
+          bot.applyCustomModel(this.optionalModels.operatorCore.clone(true));
+        }
         bot.spawnAt(this.builtMap.spawns.alpha[(i + alphaHumans) % this.builtMap.spawns.alpha.length]);
         this.bots.push(bot);
       }
@@ -828,6 +884,9 @@ class BreachZeroApp {
           this.mats,
           this.renderer.scene
         );
+        if (this.optionalModels.operatorCore) {
+          bot.applyCustomModel(this.optionalModels.operatorCore.clone(true));
+        }
         const sp =
           this.config.mode === 'bomb'
             ? this.builtMap.bombDefenseSpawns[(i + bravoHumans) % this.builtMap.bombDefenseSpawns.length]
@@ -1828,6 +1887,7 @@ class BreachZeroApp {
             Math.sin(this.flybyAngle) * r
           );
           this.renderer.camera.lookAt(0, 2.2, 0);
+          this.renderer.updateShadowFocus(new THREE.Vector3(0, 0, 0));
         }
         this.renderer.setPostEffects({ time: nowSec, chromatic: 0, thermal: 0, drone: 0, adrenaline: 0 });
         this.renderer.render();
@@ -2085,6 +2145,7 @@ class BreachZeroApp {
 
       this.pings = this.pings.filter((p) => p.expiresAt > nowSec);
       this.audio.updateListener(this.renderer.camera);
+      this.renderer.updateShadowFocus(this.drone.active ? this.drone.position : playerFeet);
 
       const isThermal =
         !this.drone.active &&
@@ -2143,7 +2204,8 @@ class BreachZeroApp {
         onlinePingMs: this.net.pingMs,
         isOnline: this.net.isOnline(),
         inputMode: this.inputMode,
-        controllerLabel: padInfo.connected ? padInfo.label.toUpperCase() : 'DUALSHOCK'
+        controllerLabel: padInfo.connected ? padInfo.label.toUpperCase() : 'DUALSHOCK',
+        renderStats: this.renderer.getRenderStats()
       });
 
       // Sync Mobile Touch Controls state & dynamic context objective button

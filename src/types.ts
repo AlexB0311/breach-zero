@@ -146,6 +146,8 @@ export interface GameConfig {
   fov: number;
   volume: number;
   quality: GraphicsQuality;
+  ambientOcclusion: boolean;
+  reducedMotion: boolean;
   invertY: boolean;
   holdAds: boolean;
   showFps: boolean;

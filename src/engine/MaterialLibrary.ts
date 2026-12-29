@@ -14,7 +14,6 @@ export type TextureSetKey =
   | 'asphalt'
   | 'tile'
   | 'roof'
-  | 'marble'
   | 'container'
   | 'carpet'
   | 'stone_tile'
@@ -134,7 +133,6 @@ export class MaterialLibrary {
       'asphalt',
       'tile',
       'roof',
-      'marble',
       'container',
       'carpet',
       'stone_tile',
@@ -402,7 +400,6 @@ export class MaterialLibrary {
       asphalt: 0x22252b,
       tile: 0x867d73,
       roof: 0x2c3038,
-      marble: 0xb8bec6,
       container: 0x2c4b68,
       carpet: 0x383230,
       stone_tile: 0x6e7175,
@@ -416,7 +413,7 @@ export class MaterialLibrary {
     };
 
     const isMetallic = key === 'metal' || key === 'garage_metal' || key === 'container' || key === 'rust_metal';
-    const isReflectiveFloor = key === 'marble' || key === 'terrazzo' || key === 'lab_tile' || key === 'parquet';
+    const isReflectiveFloor = key === 'terrazzo' || key === 'lab_tile' || key === 'parquet';
     const armClone = cloneWithRepeat(set?.arm ?? set?.rough);
 
     const baseProps: THREE.MeshStandardMaterialParameters = {
@@ -435,8 +432,8 @@ export class MaterialLibrary {
     if (opts?.clearcoat || isReflectiveFloor) {
       mat = new THREE.MeshPhysicalMaterial({
         ...baseProps,
-        clearcoat: opts?.clearcoat ?? (key === 'marble' ? 0.42 : key === 'lab_tile' ? 0.35 : 0.18),
-        clearcoatRoughness: key === 'marble' ? 0.22 : 0.35
+        clearcoat: opts?.clearcoat ?? (key === 'lab_tile' ? 0.35 : 0.18),
+        clearcoatRoughness: key === 'lab_tile' ? 0.24 : 0.35
       });
     } else {
       mat = new THREE.MeshStandardMaterial(baseProps);
@@ -708,7 +705,7 @@ export class MaterialLibrary {
       sofaFabric: this.getPBR('carpet', 2.4, 2.4, { color: 0x3b4454, roughness: 0.92 }),
       sofaPillow: this.getPBR('carpet', 1.6, 1.6, { color: 0x7b4c3a, roughness: 0.94 }),
       darkFurniture: this.getPBR('wood', 1.2, 1.2, { color: 0x453224, roughness: 0.46, clearcoat: 0.18 }),
-      whiteCounter: this.getPBR('marble', 2, 1, { color: 0x868f9c, roughness: 0.36, metalness: 0.1, clearcoat: 0.35 }),
+      whiteCounter: this.getPBR('terrazzo', 2, 1, { color: 0x9aa4b2, roughness: 0.34, metalness: 0.08, clearcoat: 0.38 }),
       tacticalCrate: this.getPBR('metal', 1, 1, { color: 0x384934, roughness: 0.56, metalness: 0.38 }),
       gloveDark: new THREE.MeshStandardMaterial({
         color: 0x1a1e25,

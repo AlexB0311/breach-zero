@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { MapContext } from '../MapProps';
+import { MapContext, MapBuildOutput } from '../MapProps';
 import { NavGraph } from '../NavGraph';
-import { MapBuildOutput } from './buildVillaKilo';
 import { RappelAnchor } from '../../types';
 
 /**
@@ -227,6 +226,36 @@ export function buildPortKraken(ctx: MapContext, nav: NavGraph): MapBuildOutput 
   nav.connect('eh_st_bot', 'eh_s');
   nav.connect('eh_s', 'eh_n', 'pk_eh_sw_p');
   nav.connect('ctrl_n', 'wh_n', 'pk_hatch', true);
+
+  // --- v5.3 Atmospheric polish: organic harbor rain puddles, subtle downlight shafts & instanced bollards ---
+  ctx.addWetPuddle(0.0, 0.0, 12.0, 4.6, 2.9);
+  ctx.addWetPuddle(1.5, 0.0, -4.5, 4.0, 2.5);
+  ctx.addWetPuddle(-6.0, 0.0, -14.0, 3.8, 2.7);
+  ctx.addWetPuddle(10.0, 0.0, 8.5, 3.2, 2.4);
+  ctx.addVolumetricShaft(-13.0, 3.6, -5.0, 1.0, 4.2, 7.2, 0x7dd3fc, 0.14);
+  ctx.addVolumetricShaft(14.0, 3.6, 2.0, 1.1, 4.4, 7.2, 0xffa857, 0.13);
+  ctx.addGroundDetails({
+    areaX: 28,
+    areaZ: 26,
+    seed: 404,
+    snowy: false,
+    hazardStrips: [
+      [-12.5, 0.0, 12.0, 4.6, 1.2],
+      [12.5, 0.0, 12.0, 4.6, 1.2]
+    ]
+  });
+  ctx.addInstancedBoxes(
+    [
+      { pos: [-18, 0.5, 16], scale: [0.36, 1.0, 0.36] },
+      { pos: [-14, 0.5, 16], scale: [0.36, 1.0, 0.36] },
+      { pos: [14, 0.5, 16], scale: [0.36, 1.0, 0.36] },
+      { pos: [18, 0.5, 16], scale: [0.36, 1.0, 0.36] },
+      { pos: [-18, 0.5, -16], scale: [0.36, 1.0, 0.36] },
+      { pos: [18, 0.5, -16], scale: [0.36, 1.0, 0.36] }
+    ],
+    ctx.mats.getPBR('rust_metal', 1, 1),
+    true
+  );
 
   return {
     rappelAnchors,

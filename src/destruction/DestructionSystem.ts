@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MaterialLibrary } from '../engine/MaterialLibrary';
+import { disposeHierarchy } from '../engine/GraphicsUtils';
 import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { VFXSystem } from '../effects/VFXSystem';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -105,6 +106,7 @@ export class DestructionSystem {
   >();
 
   public raycastTargets: THREE.Object3D[] = [];
+  private sharedCellGeos = new Map<string, THREE.BoxGeometry>();
 
   constructor(
     scene: THREE.Scene,
@@ -128,6 +130,8 @@ export class DestructionSystem {
   }
 
   public clear(): void {
+    const skipGeos = new Set<THREE.BufferGeometry>(this.sharedCellGeos.values());
+    disposeHierarchy(this.root, { skipGeometries: skipGeos });
     this.scene.remove(this.root);
     this.root = new THREE.Group();
     this.root.name = 'DestructionRoot';
@@ -140,6 +144,16 @@ export class DestructionSystem {
     this.activePointLights = 0;
     this.meshMap.clear();
     this.raycastTargets = [];
+  }
+
+  private getSharedCellGeo(w: number, h: number, d: number): THREE.BoxGeometry {
+    const key = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
+    let geo = this.sharedCellGeos.get(key);
+    if (!geo) {
+      geo = new THREE.BoxGeometry(w, h, d);
+      this.sharedCellGeos.set(key, geo);
+    }
+    return geo;
   }
 
   public addSoftWall(
@@ -205,7 +219,7 @@ export class DestructionSystem {
         const d = axis === 'z' ? cellLen - 0.015 : thickness;
         const h = cellH - 0.015;
 
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), plasterMat);
+        const mesh = new THREE.Mesh(this.getSharedCellGeo(w, h, d), plasterMat);
         mesh.position.set(cellX, cellY, cellZ);
         mesh.castShadow = false;
         mesh.receiveShadow = true;

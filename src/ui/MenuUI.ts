@@ -935,6 +935,14 @@ export class MenuUI {
       this.config.showFps = (e.target as HTMLInputElement).checked;
       this.cb.onConfigChanged();
     });
+    document.getElementById('cfg-ao')?.addEventListener('change', (e) => {
+      this.config.ambientOcclusion = (e.target as HTMLInputElement).checked;
+      this.cb.onConfigChanged();
+    });
+    document.getElementById('cfg-reduced-motion')?.addEventListener('change', (e) => {
+      this.config.reducedMotion = (e.target as HTMLInputElement).checked;
+      this.cb.onConfigChanged();
+    });
 
     const closeSettings = () => this.elSettings.classList.add('hidden');
     document.getElementById('btn-settings-close')!.addEventListener('click', closeSettings);
@@ -1007,6 +1015,10 @@ export class MenuUI {
     (document.getElementById('cfg-hold-ads') as HTMLInputElement).checked = this.config.holdAds;
     (document.getElementById('cfg-inv-y') as HTMLInputElement).checked = this.config.invertY;
     (document.getElementById('cfg-fps') as HTMLInputElement).checked = this.config.showFps;
+    const elAo = document.getElementById('cfg-ao') as HTMLInputElement | null;
+    if (elAo) elAo.checked = this.config.ambientOcclusion;
+    const elRm = document.getElementById('cfg-reduced-motion') as HTMLInputElement | null;
+    if (elRm) elRm.checked = this.config.reducedMotion;
 
     (document.getElementById('cfg-pad-sens') as HTMLInputElement).value = String(this.config.controllerSensitivity);
     document.getElementById('val-pad-sens')!.textContent = this.config.controllerSensitivity.toFixed(2);

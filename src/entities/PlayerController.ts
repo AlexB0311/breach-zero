@@ -680,7 +680,7 @@ export class PlayerController {
       }
     }
 
-    const shake = this.vfx.cameraShake * 0.045;
+    const shake = this.vfx.getShakeAmount() * 0.055;
     const shakeX = (Math.random() - 0.5) * shake;
     const shakeY = (Math.random() - 0.5) * shake;
 

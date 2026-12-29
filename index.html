@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https: wss:;" />
-  <title>BREACH // ZERO v5.2.2 — Core Edition</title>
+  <title>BREACH // ZERO v5.3.0 — Core Edition</title>
 </head>
 <body>
   <div id="viewport"></div>
@@ -247,7 +247,7 @@
   <!-- LOADING SCREEN -->
   <div id="loading-screen">
     <div class="ld-brand">BREACH<span>//</span>ZERO</div>
-    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V5.2.2 CORE EDITION...</div>
+    <div class="ld-sub" id="loading-status">INITIALISATION MOTEUR V5.3.0 CORE EDITION...</div>
     <div class="ld-bar"><div class="ld-bar-fill" id="loading-fill"></div></div>
   </div>
 
@@ -258,7 +258,7 @@
       <div class="hub-brand">
         <span class="hub-mark" aria-hidden="true"></span>
         <div class="hub-logo">BREACH<span>//</span>ZERO</div>
-        <span class="hub-ver">5.2</span>
+        <span class="hub-ver">5.3</span>
       </div>
 
       <nav class="hub-nav" id="hub-nav">
@@ -591,8 +591,16 @@
           <div class="camo-dots" id="cfg-xhair-color"></div>
         </div>
         <div class="setting-row">
-          <span>Afficher FPS &amp; Ping</span>
+          <span>Afficher FPS, Ping &amp; Draw Calls</span>
           <input type="checkbox" id="cfg-fps" />
+        </div>
+        <div class="setting-row">
+          <span>Occlusion ambiante GTAO (PC Ultra)</span>
+          <input type="checkbox" id="cfg-ao" checked />
+        </div>
+        <div class="setting-row">
+          <span>Confort : réduire secousses et flashs</span>
+          <input type="checkbox" id="cfg-reduced-motion" />
         </div>
 
         <div class="settings-section-lbl">Souris &amp; Clavier</div>
