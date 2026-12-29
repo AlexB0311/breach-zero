@@ -1,9 +1,18 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MaterialLibrary, TextureSetKey } from '../engine/MaterialLibrary';
+import { OptionalModels } from '../engine/ModelAssetLoader';
 import { PhysicsWorld } from '../engine/PhysicsWorld';
 import { DestructionSystem } from '../destruction/DestructionSystem';
-import { BombSite, CtfFlag, DominationZone, HardpointSpot, Team } from '../types';
+import { BombSite, CtfFlag, DominationZone, HardpointSpot, RappelAnchor, Team } from '../types';
+
+export interface MapBuildOutput {
+  rappelAnchors: RappelAnchor[];
+  spawns: Record<Team, THREE.Vector3[]>;
+  bombDefenseSpawns: THREE.Vector3[];
+  flybyRadius: number;
+  flybyHeight: number;
+}
 
 export interface WallOpening {
   offset: number;
@@ -88,7 +97,8 @@ export class MapContext {
     public mats: MaterialLibrary,
     public physics: PhysicsWorld,
     public destruction: DestructionSystem,
-    name: string
+    name: string,
+    public optionalModels?: OptionalModels
   ) {
     this.root = new THREE.Group();
     this.root.name = name;
@@ -279,6 +289,22 @@ export class MapContext {
    * Beveled Military Tactical Equipment Crate with Reinforced Corner Ribs & Latches!
    */
   public addTacticalCrate(cx: number, baseY: number, cz: number, w = 2.0, h = 1.2, d = 1.5): void {
+    if (this.optionalModels?.tacticalCrate) {
+      const crate = this.optionalModels.tacticalCrate.clone(true);
+      crate.scale.set(w, h, d);
+      crate.position.set(cx, baseY, cz);
+      crate.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.userData.surface = 'metal';
+          this.staticMeshes.push(obj);
+        }
+      });
+      this.root.add(crate);
+      this.addContactShadow(cx, baseY, cz, w * 1.32, d * 1.32, 0.45);
+      this.physics.addStaticBox(cx, baseY + h * 0.5, cz, w, h, d);
+      return;
+    }
+
     const grp = new THREE.Group();
     grp.position.set(cx, baseY, cz);
     this.root.add(grp);
@@ -315,9 +341,32 @@ export class MapContext {
   }
 
   /**
-   * Organic Sculpted Snow/Stone Boulder (displaced IcosahedronGeometry — ZERO boxy rocks!)
+   * Organic Sculpted Snow/Stone Boulder: uses Blender GLB crag boulder when present,
+   * with graceful fallback to displaced IcosahedronGeometry.
    */
   public addOrganicBoulder(cx: number, baseY: number, cz: number, radius = 1.6, snowTop = false): void {
+    if (this.optionalModels?.boulderRock) {
+      const rock = this.optionalModels.boulderRock.clone(true);
+      rock.scale.setScalar(radius);
+      rock.position.set(cx, baseY - radius * 0.05, cz);
+      rock.rotation.y = (cx * 1.37 + cz * 2.19) % (Math.PI * 2);
+      if (!snowTop) {
+        rock.traverse((obj) => {
+          if (obj.name.toLowerCase().includes('snow')) obj.visible = false;
+        });
+      }
+      rock.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.userData.surface = 'concrete';
+          this.staticMeshes.push(obj);
+        }
+      });
+      this.root.add(rock);
+      this.addContactShadow(cx, baseY, cz, radius * 2.8, radius * 2.5, 0.45);
+      this.physics.addStaticBox(cx, baseY + radius * 0.45, cz, radius * 1.6, radius * 1.1, radius * 1.6);
+      return;
+    }
+
     const geo = new THREE.IcosahedronGeometry(radius, 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
@@ -590,6 +639,24 @@ export class MapContext {
    * Extruded sloped body profile, wheel arches, tubular steel bullbar, multi-spoke rims, circular LED headlamps & pulsing strobe bar!
    */
   public addArmoredVan(cx: number, baseY: number, cz: number, rotY = 0): void {
+    if (this.optionalModels?.vehicleBearcat) {
+      const van = this.optionalModels.vehicleBearcat.clone(true);
+      van.position.set(cx, baseY, cz);
+      van.rotation.y = rotY;
+      van.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.userData.surface = 'metal';
+          this.staticMeshes.push(obj);
+        }
+      });
+      this.root.add(van);
+      this.addContactShadow(cx, baseY, cz, 3.6, 6.2, 0.56);
+      const cos = Math.abs(Math.cos(rotY));
+      const sin = Math.abs(Math.sin(rotY));
+      this.physics.addStaticBox(cx, baseY + 1.15, cz, 2.3 * cos + 4.9 * sin, 2.3, 4.9 * cos + 2.3 * sin);
+      return;
+    }
+
     const grp = new THREE.Group();
     grp.position.set(cx, baseY, cz);
     grp.rotation.y = rotY;
@@ -770,9 +837,36 @@ export class MapContext {
   }
 
   /**
-   * Builds a multi-tiered organic pine tree (4 irregular bough whorls, tapered bark trunk, snow dusting!).
+   * Builds an organic alpine conifer: uses Blender GLB (56+ drooping pine boughs!) when present,
+   * falling back to multi-tier procedural geometry if GLB is absent.
    */
   private addOrganicPineTree(tx: number, tz: number, h: number, seed: number, snowy: boolean): void {
+    if (this.optionalModels?.pineTree) {
+      const tree = this.optionalModels.pineTree.clone(true);
+      const s = h / 10.0;
+      tree.scale.set(s * (0.94 + (seed % 3) * 0.06), s, s * (0.94 + ((seed + 1) % 3) * 0.06));
+      tree.position.set(tx, -0.35, tz);
+      tree.rotation.set(
+        Math.sin(seed * 3.1) * 0.025,
+        seed * 1.73,
+        Math.cos(seed * 2.3) * 0.025
+      );
+      tree.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = Math.hypot(tx, tz) <= 34;
+          obj.receiveShadow = true;
+        }
+      });
+      if (!snowy) {
+        tree.traverse((obj) => {
+          if (obj.name.toLowerCase().includes('snow')) obj.visible = false;
+        });
+      }
+      this.root.add(tree);
+      this.addContactShadow(tx, -0.32, tz, h * 0.56, h * 0.56, 0.36);
+      return;
+    }
+
     const trunkMat = this.mats.getPBR('bark', 1, 2, { color: 0x4b382a });
     const foliageMat = snowy ? this.mats.special.snowPineFoliage : this.mats.special.pineFoliage;
     const snowMat = this.mats.getPBR('snow', 1, 1, { roughness: 0.74 });
@@ -810,32 +904,34 @@ export class MapContext {
   }
 
   /**
-   * Builds a continuous 360-degree displaced organic Alpine Mountain Range Ring (ZERO cone mountains!).
-   * Uses multi-octave ridge FBM + slope/altitude vertex color blending (granite cliffs + twilight snow crests).
+   * Builds a continuous 360-degree rugged ridged Alpine Mountain Range Ring with rocky normal-map micro-relief!
    */
   private addOrganicAlpineMountains(): void {
-    const segAng = 128;
-    const segRad = 14;
+    const segAng = 160;
+    const segRad = 22;
     const innerR = 64;
-    const outerR = 182;
+    const outerR = 185;
 
     const verts: number[] = [];
+    const uvs: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
 
-    const colBase = new THREE.Color(0x283645);
-    const colRock = new THREE.Color(0x3a4858);
-    const colSnow = new THREE.Color(0xd2e1ee);
+    const colBase = new THREE.Color(0x232d38);
+    const colRock = new THREE.Color(0x3a424c);
+    const colCliff = new THREE.Color(0x2a313a);
+    const colSnow = new THREE.Color(0xd2e0ee);
     const tmp = new THREE.Color();
 
     const sampleHeight = (ang: number, t: number): number => {
-      // Smooth rise from perimeter edge (t=0) up to dramatic jagged crests (t=0.45..0.85), tapering softly at far horizon
-      const env = Math.sin(Math.pow(t, 0.85) * Math.PI) * (0.55 + 0.65 * t);
-      const ridge1 = Math.abs(Math.sin(ang * 5.0 + 0.4) * Math.cos(ang * 3.0 - 0.8));
-      const ridge2 = Math.abs(Math.sin(ang * 11.0 + t * 5.2)) * 0.42;
-      const ridge3 = Math.sin(ang * 21.0 - t * 9.5) * 0.16;
-      const crag = Math.pow(1.0 - Math.abs(Math.sin(ang * 7.0 + t * 3.1)), 2.2) * 0.55;
-      return Math.max(0, env * (22 + 48 * ridge1 + 22 * ridge2 + 10 * ridge3 + 26 * crag));
+      const env = Math.sin(Math.pow(t, 0.82) * Math.PI) * (0.58 + 0.65 * t);
+      // Multi-octave ridged multifractal peaks (sharp dramatic crests instead of smooth blobs!)
+      const r1 = Math.pow(1.0 - Math.abs(Math.sin(ang * 4.5 + 0.35)), 1.6);
+      const r2 = Math.pow(1.0 - Math.abs(Math.sin(ang * 9.0 + t * 5.8 - 0.7)), 1.9) * 0.62;
+      const r3 = Math.pow(1.0 - Math.abs(Math.cos(ang * 17.0 - t * 11.2)), 2.0) * 0.34;
+      const r4 = Math.sin(ang * 31.0 + t * 19.0) * 0.14;
+      const crag = Math.abs(Math.sin(ang * 7.0 + t * 4.1) * Math.cos(ang * 13.0 - t * 3.2)) * 0.38;
+      return Math.max(0, env * (18 + 52 * r1 + 26 * r2 + 16 * r3 + 8 * r4 + 20 * crag));
     };
 
     for (let r = 0; r <= segRad; r++) {
@@ -843,14 +939,19 @@ export class MapContext {
       const rad = THREE.MathUtils.lerp(innerR, outerR, t);
       for (let a = 0; a <= segAng; a++) {
         const ang = (a / segAng) * Math.PI * 2;
-        const h = sampleHeight(ang, t) - 1.2;
+        const h = sampleHeight(ang, t) - 1.4;
         verts.push(Math.cos(ang) * rad, h, Math.sin(ang) * rad);
+        uvs.push((a / segAng) * 28, t * 6);
 
-        // Altitude + local roughness drives snowline vs exposed slate crags
-        const snowLine = 16 + Math.sin(ang * 9.0) * 5.5 + Math.cos(ang * 17.0) * 3.0;
-        const snowMix = THREE.MathUtils.clamp((h - snowLine) / 14.0, 0, 1);
-        const lowMix = THREE.MathUtils.clamp(h / 14.0, 0, 1);
-        tmp.copy(colBase).lerp(colRock, lowMix).lerp(colSnow, snowMix);
+        // Estimate slope to keep steep rock faces dark granite while upper ledges hold snow!
+        const hNext = sampleHeight(ang, Math.min(1, t + 0.04)) - 1.4;
+        const slope = Math.abs(hNext - h) / Math.max(1.0, (outerR - innerR) * 0.04);
+        const snowLine = 17 + Math.sin(ang * 9.0) * 5.5 + Math.cos(ang * 17.0) * 3.0;
+        const altSnow = THREE.MathUtils.clamp((h - snowLine) / 14.0, 0, 1);
+        const cliffFactor = THREE.MathUtils.clamp((slope - 0.55) / 0.8, 0, 1);
+        const snowMix = altSnow * (1.0 - cliffFactor * 0.78);
+        const lowMix = THREE.MathUtils.clamp(h / 15.0, 0, 1);
+        tmp.copy(colBase).lerp(colRock, lowMix).lerp(colCliff, cliffFactor * 0.65).lerp(colSnow, snowMix);
         colors.push(tmp.r, tmp.g, tmp.b);
       }
     }
@@ -868,13 +969,17 @@ export class MapContext {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
+    const rockNor = this.mats.getPBR('stone_tile', 1, 1).normalMap;
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.9,
+      normalMap: rockNor || undefined,
+      normalScale: new THREE.Vector2(1.45, 1.45),
+      roughness: 0.94,
       metalness: 0.04,
       flatShading: false
     });
@@ -1694,5 +1799,362 @@ export class MapContext {
       group: grp,
       clothMesh
     });
+  }
+
+  private contactShadowMat: THREE.MeshBasicMaterial | null = null;
+  private getGroundContactShadowMat(): THREE.MeshBasicMaterial {
+    if (this.contactShadowMat) return this.contactShadowMat;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+    g.addColorStop(0, 'rgba(0,0,0,0.75)');
+    g.addColorStop(0.6, 'rgba(0,0,0,0.28)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    this.contactShadowMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    this.contactShadowMat.userData.disposable = true;
+    return this.contactShadowMat;
+  }
+
+  /**
+   * Batches repeated box props (bollards, timber posts, crates, pine accents) into ONE GPU InstancedMesh draw call.
+   */
+  public addInstancedBoxes(
+    instances: { pos: [number, number, number]; scale: [number, number, number]; rotY?: number }[],
+    mat: THREE.Material,
+    castShadow = false
+  ): THREE.InstancedMesh {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mesh = new THREE.InstancedMesh(geo, mat, instances.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < instances.length; i++) {
+      const it = instances[i];
+      dummy.position.set(it.pos[0], it.pos[1], it.pos[2]);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.rotation.set(0, it.rotY ?? 0, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
+    return mesh;
+  }
+
+  /**
+   * Grounded soft radial contact shadow decal to anchor vehicles and furniture to floors.
+   */
+  public addContactShadow(x: number, y: number, z: number, w: number, d: number, opacity = 0.52): void {
+    const mat = this.getGroundContactShadowMat().clone();
+    mat.opacity = opacity;
+    mat.userData.disposable = true;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(x, y + 0.022, z);
+    this.root.add(plane);
+  }
+
+  private puddleAlphaTex: THREE.CanvasTexture | null = null;
+  private getPuddleAlphaTex(): THREE.CanvasTexture {
+    if (this.puddleAlphaTex) return this.puddleAlphaTex;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 256, 256);
+    // Multi-lobe organic feathered puddle mask
+    const lobes = [
+      [128, 128, 92],
+      [96, 118, 66],
+      [162, 134, 62],
+      [126, 94, 54],
+      [134, 162, 56],
+      [82, 148, 42],
+      [172, 102, 40]
+    ];
+    for (const [lx, ly, lr] of lobes) {
+      const g = ctx.createRadialGradient(lx, ly, lr * 0.15, lx, ly, lr);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.52)');
+      g.addColorStop(0.82, 'rgba(255,255,255,0.14)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.puddleAlphaTex = new THREE.CanvasTexture(c);
+    return this.puddleAlphaTex;
+  }
+
+  private moteTex: THREE.CanvasTexture | null = null;
+  private getSoftMoteTex(): THREE.CanvasTexture {
+    if (this.moteTex) return this.moteTex;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.4, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    this.moteTex = new THREE.CanvasTexture(c);
+    return this.moteTex;
+  }
+
+  /**
+   * High-clearcoat reflective organic wet puddle decal using HDRI environment reflections at near-zero GPU cost.
+   */
+  public addWetPuddle(x: number, y: number, z: number, radiusX: number, radiusZ: number): void {
+    const geo = new THREE.PlaneGeometry(2, 2);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1420,
+      alphaMap: this.getPuddleAlphaTex(),
+      roughness: 0.05,
+      metalness: 0.35,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false
+    });
+    mat.userData.disposable = true;
+    const puddle = new THREE.Mesh(geo, mat);
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.rotation.z = ((x * 13 + z * 7) % 628) * 0.01;
+    puddle.scale.set(radiusX, radiusZ, 1);
+    puddle.position.set(x, y + 0.028, z);
+    this.root.add(puddle);
+  }
+
+  /**
+   * Soft Fresnel + vertical-faded volumetric light cone (zero hard polygon edges!).
+   */
+  public addVolumetricShaft(
+    x: number,
+    y: number,
+    z: number,
+    radiusTop: number,
+    radiusBottom: number,
+    height: number,
+    color = 0xffe4b8,
+    opacity = 0.14
+  ): THREE.Mesh {
+    const geo = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 28, 1, true);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uOpacity: { value: opacity }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          // Smooth vertical falloff (zero hard top/bottom cuts)
+          float vert = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
+          // Soft edge fade using view-angle facing (eliminates silhouette edges)
+          float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+          float edge = pow(facing, 1.85);
+          float alpha = vert * edge * uOpacity;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    mat.userData.disposable = true;
+    const shaft = new THREE.Mesh(geo, mat);
+    shaft.position.set(x, y, z);
+    this.root.add(shaft);
+    return shaft;
+  }
+
+  /**
+   * Animated drifting atmospheric dust/spore motes (uses THREE.Points with soft radial sprite = 1 draw call).
+   */
+  public addAmbientMotes(
+    count: number,
+    spreadX: number,
+    spreadZ: number,
+    minY: number,
+    maxY: number,
+    color = 0xfde8c8,
+    size = 0.14,
+    opacity = 0.38
+  ): void {
+    const positions = new Float32Array(count * 3);
+    const baseY = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * spreadX;
+      const y = minY + Math.random() * (maxY - minY);
+      positions[i * 3 + 1] = y;
+      baseY[i] = y;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * spreadZ;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color,
+      map: this.getSoftMoteTex(),
+      size,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    mat.userData.disposable = true;
+    const pts = new THREE.Points(geo, mat);
+    this.root.add(pts);
+    this.animCallbacks.push((nowSec: number) => {
+      const attr = geo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < count; i++) {
+        attr.setY(i, baseY[i] + Math.sin(nowSec * 0.7 + i * 0.9) * 0.35);
+      }
+      attr.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Instanced ground micro-detail (only 3-4 draw calls total per map!):
+   * scattered gravel/rubble stones, alpine dry grass tufts, perimeter wheel-stops, and hazard door aprons.
+   */
+  public addGroundDetails(opts: {
+    areaX: number;
+    areaZ: number;
+    seed: number;
+    snowy?: boolean;
+    hazardStrips?: [number, number, number, number, number][];
+  }): void {
+    const dummy = new THREE.Object3D();
+    let s = Math.max(1, opts.seed);
+    const rnd = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+
+    // 1. Scattered gravel/rubble stones near perimeter & lanes (1 InstancedMesh call)
+    const stoneCount = 96;
+    const stoneGeo = new THREE.DodecahedronGeometry(0.11, 0);
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: opts.snowy ? 0x62707e : 0x52575e,
+      roughness: 0.92,
+      metalness: 0.04
+    });
+    stoneMat.userData.disposable = true;
+    const stones = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneCount);
+    let placed = 0;
+    let attempts = 0;
+    while (placed < stoneCount && attempts < stoneCount * 6) {
+      attempts++;
+      const rx = (rnd() * 2 - 1) * opts.areaX;
+      const rz = (rnd() * 2 - 1) * opts.areaZ;
+      // Keep interior building floors clean (only scatter stones outside central structures)
+      if (Math.abs(rx) < opts.areaX * 0.56 && Math.abs(rz) < opts.areaZ * 0.56) continue;
+      const sc = 0.55 + rnd() * 1.35;
+      dummy.position.set(rx, 0.03 * sc, rz);
+      dummy.rotation.set(rnd() * 3, rnd() * 6, rnd() * 3);
+      dummy.scale.set(sc * 1.25, sc * 0.52, sc);
+      dummy.updateMatrix();
+      stones.setMatrixAt(placed++, dummy.matrix);
+    }
+    stones.count = placed;
+    stones.instanceMatrix.needsUpdate = true;
+    stones.receiveShadow = true;
+    this.root.add(stones);
+
+    // 2. Low-poly dry alpine scrub / grass tufts along perimeter walls (1 InstancedMesh call)
+    const tuftCount = 72;
+    const tuftGeo = new THREE.ConeGeometry(0.16, 0.34, 5);
+    tuftGeo.translate(0, 0.14, 0);
+    const tuftMat = new THREE.MeshStandardMaterial({
+      color: opts.snowy ? 0x455346 : 0x505a3e,
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    tuftMat.userData.disposable = true;
+    const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+    for (let i = 0; i < tuftCount; i++) {
+      const edge = i % 4;
+      const spread = (rnd() * 2 - 1);
+      const px = edge < 2 ? spread * opts.areaX : (edge === 2 ? -opts.areaX + rnd() * 5 : opts.areaX - rnd() * 5);
+      const pz = edge >= 2 ? spread * opts.areaZ : (edge === 0 ? -opts.areaZ + rnd() * 5 : opts.areaZ - rnd() * 5);
+      const sc = 0.7 + rnd() * 1.1;
+      dummy.position.set(px, 0.0, pz);
+      dummy.rotation.set((rnd() - 0.5) * 0.25, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.25);
+      dummy.scale.set(sc, sc * (0.7 + rnd() * 0.6), sc);
+      dummy.updateMatrix();
+      tufts.setMatrixAt(i, dummy.matrix);
+    }
+    tufts.instanceMatrix.needsUpdate = true;
+    tufts.receiveShadow = true;
+    this.root.add(tufts);
+
+    // 3. Weathered yellow/black painted hazard apron decals in front of doors/bays
+    if (opts.hazardStrips && opts.hazardStrips.length > 0) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = 'rgba(20, 22, 26, 0.68)';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = 'rgba(234, 179, 8, 0.78)';
+      for (let x = -64; x < 320; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 64);
+        ctx.lineTo(x + 16, 64);
+        ctx.lineTo(x + 36, 0);
+        ctx.lineTo(x + 20, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 252, 60);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const hMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      });
+      hMat.userData.disposable = true;
+      for (const [hx, hy, hz, hw, hd] of opts.hazardStrips) {
+        const dec = new THREE.Mesh(new THREE.PlaneGeometry(hw, hd), hMat);
+        dec.rotation.x = -Math.PI / 2;
+        dec.position.set(hx, hy + 0.024, hz);
+        this.root.add(dec);
+      }
+    }
   }
 }

@@ -17,6 +17,8 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
   '.hdr': 'application/octet-stream',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml'

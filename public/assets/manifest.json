@@ -1,136 +1,109 @@
 {
   "textures": {
-    "brick": {
-      "diff": "assets/textures/brick/diff.jpg",
-      "nor": "assets/textures/brick/nor.jpg",
-      "rough": "assets/textures/brick/rough.jpg",
-      "arm": "assets/textures/brick/arm.jpg"
-    },
-    "plaster": {
-      "diff": "assets/textures/plaster/diff.jpg",
-      "nor": "assets/textures/plaster/nor.jpg",
-      "rough": "assets/textures/plaster/rough.jpg",
-      "arm": "assets/textures/plaster/arm.jpg"
-    },
-    "concrete": {
-      "diff": "assets/textures/concrete/diff.jpg",
-      "nor": "assets/textures/concrete/nor.jpg",
-      "rough": "assets/textures/concrete/rough.jpg",
-      "arm": "assets/textures/concrete/arm.jpg"
-    },
-    "parquet": {
-      "diff": "assets/textures/parquet/diff.jpg",
-      "nor": "assets/textures/parquet/nor.jpg",
-      "rough": "assets/textures/parquet/rough.jpg",
-      "arm": "assets/textures/parquet/arm.jpg"
-    },
-    "wood": {
-      "diff": "assets/textures/wood/diff.jpg",
-      "nor": "assets/textures/wood/nor.jpg",
-      "rough": "assets/textures/wood/rough.jpg",
-      "arm": "assets/textures/wood/arm.jpg"
-    },
-    "plywood": {
-      "diff": "assets/textures/plywood/diff.jpg",
-      "nor": "assets/textures/plywood/nor.jpg",
-      "rough": "assets/textures/plywood/rough.jpg",
-      "arm": "assets/textures/plywood/arm.jpg"
-    },
-    "metal": {
-      "diff": "assets/textures/metal/diff.jpg",
-      "nor": "assets/textures/metal/nor.jpg",
-      "rough": "assets/textures/metal/rough.jpg",
-      "arm": "assets/textures/metal/arm.jpg"
-    },
-    "garage_metal": {
-      "diff": "assets/textures/garage_metal/diff.jpg",
-      "nor": "assets/textures/garage_metal/nor.jpg",
-      "rough": "assets/textures/garage_metal/rough.jpg",
-      "arm": "assets/textures/garage_metal/arm.jpg"
-    },
     "asphalt": {
-      "diff": "assets/textures/asphalt/diff.jpg",
-      "nor": "assets/textures/asphalt/nor.jpg",
-      "rough": "assets/textures/asphalt/rough.jpg",
-      "arm": "assets/textures/asphalt/arm.jpg"
-    },
-    "tile": {
-      "diff": "assets/textures/tile/diff.jpg",
-      "nor": "assets/textures/tile/nor.jpg",
-      "rough": "assets/textures/tile/rough.jpg",
-      "arm": "assets/textures/tile/arm.jpg"
-    },
-    "roof": {
-      "diff": "assets/textures/roof/diff.jpg",
-      "nor": "assets/textures/roof/nor.jpg",
-      "rough": "assets/textures/roof/rough.jpg",
-      "arm": "assets/textures/roof/arm.jpg"
-    },
-    "marble": {
-      "diff": "assets/textures/marble/diff.jpg",
-      "nor": "assets/textures/marble/nor.jpg",
-      "rough": "assets/textures/marble/rough.jpg",
-      "arm": "assets/textures/marble/arm.jpg"
-    },
-    "container": {
-      "diff": "assets/textures/container/diff.jpg",
-      "nor": "assets/textures/container/nor.jpg",
-      "rough": "assets/textures/container/rough.jpg",
-      "arm": "assets/textures/container/arm.jpg"
-    },
-    "carpet": {
-      "diff": "assets/textures/carpet/diff.jpg",
-      "nor": "assets/textures/carpet/nor.jpg",
-      "rough": "assets/textures/carpet/rough.jpg",
-      "arm": "assets/textures/carpet/arm.jpg"
-    },
-    "stone_tile": {
-      "diff": "assets/textures/stone_tile/diff.jpg",
-      "nor": "assets/textures/stone_tile/nor.jpg",
-      "rough": "assets/textures/stone_tile/rough.jpg",
-      "arm": "assets/textures/stone_tile/arm.jpg"
-    },
-    "rust_metal": {
-      "diff": "assets/textures/rust_metal/diff.jpg",
-      "nor": "assets/textures/rust_metal/nor.jpg",
-      "rough": "assets/textures/rust_metal/rough.jpg",
-      "arm": "assets/textures/rust_metal/arm.jpg"
-    },
-    "snow": {
-      "diff": "assets/textures/snow/diff.jpg",
-      "nor": "assets/textures/snow/nor.jpg",
-      "rough": "assets/textures/snow/rough.jpg",
-      "arm": "assets/textures/snow/arm.jpg"
+      "diff": "assets/textures/asphalt/diff.webp",
+      "nor": "assets/textures/asphalt/nor.webp",
+      "arm": "assets/textures/asphalt/arm.webp"
     },
     "asphalt_snow": {
-      "diff": "assets/textures/asphalt_snow/diff.jpg",
-      "nor": "assets/textures/asphalt_snow/nor.jpg",
-      "rough": "assets/textures/asphalt_snow/rough.jpg",
-      "arm": "assets/textures/asphalt_snow/arm.jpg"
-    },
-    "lab_tile": {
-      "diff": "assets/textures/lab_tile/diff.jpg",
-      "nor": "assets/textures/lab_tile/nor.jpg",
-      "rough": "assets/textures/lab_tile/rough.jpg",
-      "arm": "assets/textures/lab_tile/arm.jpg"
-    },
-    "terrazzo": {
-      "diff": "assets/textures/terrazzo/diff.jpg",
-      "nor": "assets/textures/terrazzo/nor.jpg",
-      "rough": "assets/textures/terrazzo/rough.jpg",
-      "arm": "assets/textures/terrazzo/arm.jpg"
-    },
-    "painted_concrete": {
-      "diff": "assets/textures/painted_concrete/diff.jpg",
-      "nor": "assets/textures/painted_concrete/nor.jpg",
-      "rough": "assets/textures/painted_concrete/rough.jpg",
-      "arm": "assets/textures/painted_concrete/arm.jpg"
+      "diff": "assets/textures/asphalt_snow/diff.webp",
+      "nor": "assets/textures/asphalt_snow/nor.webp",
+      "arm": "assets/textures/asphalt_snow/arm.webp"
     },
     "bark": {
-      "diff": "assets/textures/bark/diff.jpg",
-      "nor": "assets/textures/bark/nor.jpg",
-      "rough": "assets/textures/bark/rough.jpg",
-      "arm": "assets/textures/bark/arm.jpg"
+      "diff": "assets/textures/bark/diff.webp",
+      "nor": "assets/textures/bark/nor.webp",
+      "arm": "assets/textures/bark/arm.webp"
+    },
+    "brick": {
+      "diff": "assets/textures/brick/diff.webp",
+      "nor": "assets/textures/brick/nor.webp",
+      "arm": "assets/textures/brick/arm.webp"
+    },
+    "carpet": {
+      "diff": "assets/textures/carpet/diff.webp",
+      "nor": "assets/textures/carpet/nor.webp",
+      "arm": "assets/textures/carpet/arm.webp"
+    },
+    "concrete": {
+      "diff": "assets/textures/concrete/diff.webp",
+      "nor": "assets/textures/concrete/nor.webp",
+      "arm": "assets/textures/concrete/arm.webp"
+    },
+    "container": {
+      "diff": "assets/textures/container/diff.webp",
+      "nor": "assets/textures/container/nor.webp",
+      "arm": "assets/textures/container/arm.webp"
+    },
+    "garage_metal": {
+      "diff": "assets/textures/garage_metal/diff.webp",
+      "nor": "assets/textures/garage_metal/nor.webp",
+      "arm": "assets/textures/garage_metal/arm.webp"
+    },
+    "lab_tile": {
+      "diff": "assets/textures/lab_tile/diff.webp",
+      "nor": "assets/textures/lab_tile/nor.webp",
+      "arm": "assets/textures/lab_tile/arm.webp"
+    },
+    "metal": {
+      "diff": "assets/textures/metal/diff.webp",
+      "nor": "assets/textures/metal/nor.webp",
+      "arm": "assets/textures/metal/arm.webp"
+    },
+    "painted_concrete": {
+      "diff": "assets/textures/painted_concrete/diff.webp",
+      "nor": "assets/textures/painted_concrete/nor.webp",
+      "arm": "assets/textures/painted_concrete/arm.webp"
+    },
+    "parquet": {
+      "diff": "assets/textures/parquet/diff.webp",
+      "nor": "assets/textures/parquet/nor.webp",
+      "arm": "assets/textures/parquet/arm.webp"
+    },
+    "plaster": {
+      "diff": "assets/textures/plaster/diff.webp",
+      "nor": "assets/textures/plaster/nor.webp",
+      "arm": "assets/textures/plaster/arm.webp"
+    },
+    "plywood": {
+      "diff": "assets/textures/plywood/diff.webp",
+      "nor": "assets/textures/plywood/nor.webp",
+      "arm": "assets/textures/plywood/arm.webp"
+    },
+    "roof": {
+      "diff": "assets/textures/roof/diff.webp",
+      "nor": "assets/textures/roof/nor.webp",
+      "arm": "assets/textures/roof/arm.webp"
+    },
+    "rust_metal": {
+      "diff": "assets/textures/rust_metal/diff.webp",
+      "nor": "assets/textures/rust_metal/nor.webp",
+      "arm": "assets/textures/rust_metal/arm.webp"
+    },
+    "snow": {
+      "diff": "assets/textures/snow/diff.webp",
+      "nor": "assets/textures/snow/nor.webp",
+      "arm": "assets/textures/snow/arm.webp"
+    },
+    "stone_tile": {
+      "diff": "assets/textures/stone_tile/diff.webp",
+      "nor": "assets/textures/stone_tile/nor.webp",
+      "arm": "assets/textures/stone_tile/arm.webp"
+    },
+    "terrazzo": {
+      "diff": "assets/textures/terrazzo/diff.webp",
+      "nor": "assets/textures/terrazzo/nor.webp",
+      "arm": "assets/textures/terrazzo/arm.webp"
+    },
+    "tile": {
+      "diff": "assets/textures/tile/diff.webp",
+      "nor": "assets/textures/tile/nor.webp",
+      "arm": "assets/textures/tile/arm.webp"
+    },
+    "wood": {
+      "diff": "assets/textures/wood/diff.webp",
+      "nor": "assets/textures/wood/nor.webp",
+      "arm": "assets/textures/wood/arm.webp"
     }
   },
   "env": {

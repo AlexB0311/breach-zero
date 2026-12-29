@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { MapContext } from '../MapProps';
+import { MapContext, MapBuildOutput } from '../MapProps';
 import { NavGraph } from '../NavGraph';
-import { MapBuildOutput } from './buildVillaKilo';
 import { RappelAnchor } from '../../types';
 
 /**
@@ -240,6 +239,15 @@ export function buildMetroLabs(ctx: MapContext, nav: NavGraph): MapBuildOutput {
   nav.connect('up_e', 'up_c');
   nav.connect('up_w', 'plat_c', 'p_mt_hatch_w', true);
   nav.connect('up_e', 'lab_c', 'p_mt_hatch_e', true);
+
+  // --- v5.3 Atmospheric polish: reflective underground wet puddles, cyan bio-lab volumetric shafts & spores ---
+  ctx.addWetPuddle(-9.0, 0.0, 8.5, 2.6, 1.9);
+  ctx.addWetPuddle(-11.2, 0.0, -7.8, 3.1, 2.0);
+  ctx.addWetPuddle(2.2, 0.0, 12.2, 2.8, 1.6);
+  ctx.addWetPuddle(13.5, 0.0, -2.5, 2.4, 2.2);
+  ctx.addVolumetricShaft(14.0, 2.9, 0.0, 1.1, 3.6, 5.8, 0x38bdf8, 0.15);
+  ctx.addVolumetricShaft(-12.5, 2.8, 0.0, 1.0, 3.4, 5.6, 0x7dd3fc, 0.13);
+  ctx.addAmbientMotes(65, 36, 40, 0.4, 4.0, 0x67e8f9, 0.15, 0.34);
 
   return {
     rappelAnchors,

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { MapContext } from '../MapProps';
+import { MapContext, MapBuildOutput } from '../MapProps';
 import { NavGraph } from '../NavGraph';
-import { MapBuildOutput } from './buildVillaKilo';
 import { RappelAnchor } from '../../types';
 
 /**
@@ -302,6 +301,49 @@ export function buildHorizonOutpost(ctx: MapContext, nav: NavGraph): MapBuildOut
       entryPos: new THREE.Vector3(16.0, f1 + 0.1, -16)
     }
   ];
+
+  // --- v5.3 Atmospheric polish: dusk volumetric shafts, instanced perimeter bollards, heliport beacons & dust motes ---
+  ctx.addVolumetricShaft(-24, 3.8, -14, 1.4, 5.2, 7.6, 0xffd79e, 0.14);
+  ctx.addVolumetricShaft(0, 4.2, 0, 1.8, 6.2, 8.4, 0xffc88a, 0.13);
+  ctx.addVolumetricShaft(22, 4.4, -16, 1.1, 4.2, 8.8, 0x7dd3fc, 0.12);
+  ctx.addAmbientMotes(80, 72, 76, 0.6, 9.0, 0xffdfb0, 0.18, 0.36);
+  ctx.addGroundDetails({
+    areaX: 44,
+    areaZ: 40,
+    seed: 101,
+    snowy: false,
+    hazardStrips: [
+      [-14.5, 0.0, 12.2, 4.4, 1.3],
+      [14.5, 0.0, 12.2, 4.4, 1.3],
+      [0.0, 0.0, 8.2, 5.2, 1.1]
+    ]
+  });
+  ctx.addInstancedBoxes(
+    [
+      { pos: [-10, 0.55, 22], scale: [0.32, 1.1, 0.32] },
+      { pos: [-6, 0.55, 22], scale: [0.32, 1.1, 0.32] },
+      { pos: [6, 0.55, 22], scale: [0.32, 1.1, 0.32] },
+      { pos: [10, 0.55, 22], scale: [0.32, 1.1, 0.32] },
+      { pos: [-10, 0.55, -22], scale: [0.32, 1.1, 0.32] },
+      { pos: [-6, 0.55, -22], scale: [0.32, 1.1, 0.32] },
+      { pos: [6, 0.55, -22], scale: [0.32, 1.1, 0.32] },
+      { pos: [10, 0.55, -22], scale: [0.32, 1.1, 0.32] }
+    ],
+    ctx.mats.special.lightCasing,
+    true
+  );
+  // Subtle pulsing heliport corner beacons
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9 });
+  beaconMat.userData.disposable = true;
+  const beaconGeo = new THREE.SphereGeometry(0.14, 10, 8);
+  for (const [bx, bz] of [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]]) {
+    const bm = new THREE.Mesh(beaconGeo, beaconMat);
+    bm.position.set(bx, 0.18, bz);
+    ctx.root.add(bm);
+  }
+  ctx.animCallbacks.push((nowSec: number) => {
+    beaconMat.opacity = 0.45 + 0.5 * Math.abs(Math.sin(nowSec * 2.2));
+  });
 
   return {
     rappelAnchors,

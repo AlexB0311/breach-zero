@@ -53,6 +53,7 @@ export interface HudUpdateContext {
   isOnline: boolean;
   inputMode: InputMode;
   controllerLabel?: string;
+  renderStats?: { calls: number; triangles: number; geometries?: number; textures?: number };
 }
 
 export class HUD {
@@ -297,7 +298,8 @@ export class HUD {
       onlinePingMs,
       isOnline,
       inputMode,
-      controllerLabel
+      controllerLabel,
+      renderStats
     } = c;
 
     // Dynamically update button glyphs when switching between Keyboard/Mouse, DualShock & Mobile Touch!
@@ -518,7 +520,9 @@ export class HUD {
     this.elFxAcog.classList.toggle('hidden', !scopedAcog);
     this.elFxDrone.classList.toggle('hidden', !droneActive);
     this.elCrosshair.style.opacity = player.ads || droneActive || !player.alive ? '0' : '1';
-    this.elFxFlash.style.opacity = String(player.flashIntensity.toFixed(3));
+    const flashCap = config.reducedMotion ? 0.34 : 1.0;
+    this.elFxFlash.style.background = config.reducedMotion ? '#1e293b' : '#ffffff';
+    this.elFxFlash.style.opacity = String(Math.min(flashCap, player.flashIntensity * flashCap).toFixed(3));
     const lowHpBlood = player.alive && player.hp < 35 ? (35 - player.hp) / 50 : 0;
     this.elFxBlood.style.opacity = String(Math.min(0.92, Math.max(player.bloodFlash, lowHpBlood)).toFixed(3));
 
@@ -557,7 +561,11 @@ export class HUD {
     const mapMeta = MAPS.find((m) => m.id === config.mapId);
     this.elRadarTitle.textContent = `RADAR · ${mapMeta?.name ?? 'CARTE'}`;
 
-    const fpsTxt = config.showFps ? `${Math.round(fpsValue)} FPS` : '';
+    const dcTxt =
+      config.showFps && renderStats
+        ? ` · ${renderStats.calls} DC · ${(renderStats.triangles / 1000).toFixed(1)}k tris`
+        : '';
+    const fpsTxt = config.showFps ? `${Math.round(fpsValue)} FPS${dcTxt}` : '';
     const netTxt = isOnline ? ` · ONLINE ${onlinePingMs > 0 ? `${onlinePingMs}ms` : 'HOST'}` : '';
     const inputTxt =
       inputMode === 'gamepad'

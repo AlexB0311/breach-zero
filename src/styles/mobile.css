@@ -838,4 +838,30 @@ body.touch-active #context-prompt {
   .kpi-strip-secondary {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  #banner-callout {
+    top: 32%;
+    max-width: 72vw;
+    pointer-events: none;
+  }
+  .banner-main {
+    font-size: clamp(14px, 3.2vw, 20px);
+    letter-spacing: 1.6px;
+  }
+  .banner-sub {
+    font-size: 10px;
+  }
+}
+
+body.touch-active #banner-callout {
+  top: 32%;
+  max-width: 72vw;
+  pointer-events: none;
+}
+body.touch-active .banner-main {
+  font-size: clamp(14px, 3.2vw, 20px);
+  letter-spacing: 1.6px;
+}
+body.touch-active .banner-sub {
+  font-size: 10px;
 }

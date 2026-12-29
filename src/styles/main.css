@@ -1408,3 +1408,12 @@ html, body {
 .stance-badge.adr-badge { background: rgba(56, 189, 248, 0.25); color: #7dd3fc; border: 1px solid var(--alpha); }
 
 .end-stats { margin-top: 16px; font-size: 13px; color: #cbd5e1; letter-spacing: 1.5px; }
+
+/* Respect OS reduced-motion preference (skill jeu-qualite) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

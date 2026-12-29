@@ -291,6 +291,7 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".hdr")) return "application/octet-stream";
         if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".glb")) return "model/gltf-binary";
         return "application/octet-stream";
     }
 }

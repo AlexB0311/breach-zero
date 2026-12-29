@@ -46,6 +46,7 @@ export class VFXSystem {
   private nextFlashSlot = 0;
   public smokeClouds: SmokeCloud[] = [];
   public cameraShake = 0;
+  public reducedMotion = false;
 
   private sharedUnitBox = new THREE.BoxGeometry(1, 1, 1);
   private sharedDebrisChunk = new THREE.DodecahedronGeometry(0.62, 0);
@@ -128,7 +129,16 @@ export class VFXSystem {
   }
 
   public addCameraShake(amount: number): void {
-    this.cameraShake = Math.min(1.1, this.cameraShake + amount);
+    this.cameraShake = Math.min(1.0, this.cameraShake + amount);
+  }
+
+  /**
+   * Squared trauma curve (per jeu-qualite): subtle hits stay gentle while heavy impacts punch sharply,
+   * damped cleanly when reducedMotion comfort mode is enabled.
+   */
+  public getShakeAmount(): number {
+    const t = Math.min(1, Math.max(0, this.cameraShake));
+    return t * t * (this.reducedMotion ? 0.15 : 1.0);
   }
 
   /**

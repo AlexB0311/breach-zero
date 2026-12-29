@@ -72,7 +72,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: 'ak12',
     name: 'AK-12 TACTICAL',
     category: 'ar',
-    damage: 40,
+    damage: 37,
     headshotMult: 3.3,
     rpm: 800,
     magSize: 30,
@@ -209,7 +209,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: 'm249',
     name: 'M249 SAW LMG',
     category: 'lmg',
-    damage: 44,
+    damage: 36,
     headshotMult: 3.0,
     rpm: 720,
     magSize: 80,
@@ -220,6 +220,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     recoilPitch: 0.0155,
     recoilYaw: 0.007,
     adsFov: 52,
+    adsSpeed: 0.78,
     sight: 'holo',
     penetration: 0.8,
     destructionPower: 62,
@@ -259,7 +260,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     category: 'shotgun',
     damage: 21,
     headshotMult: 1.8,
-    rpm: 92,
+    rpm: 105,
     magSize: 7,
     reserveMax: 49,
     reloadTime: 2.3,
@@ -280,9 +281,9 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: 'spas12',
     name: 'SPAS-12 TACTICAL',
     category: 'shotgun',
-    damage: 18,
+    damage: 17,
     headshotMult: 1.8,
-    rpm: 210,
+    rpm: 155,
     magSize: 8,
     reserveMax: 56,
     reloadTime: 2.4,
@@ -413,7 +414,7 @@ export const PRIMARY_WEAPON_IDS = [
   'rpg7'
 ];
 
-export const SECONDARY_WEAPON_IDS = ['m45', 'p12', 'deagle', 'm590', 'rpg7'];
+export const SECONDARY_WEAPON_IDS = ['m45', 'p12', 'deagle', 'm590'];
 
 export const GUN_GAME_LADDER = [
   'r4c',

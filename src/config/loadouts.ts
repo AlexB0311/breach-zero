@@ -45,22 +45,22 @@ export const OPTIC_OPTIONS: { id: OpticAttachment; name: string; desc: string }[
 
 export const MUZZLE_OPTIONS: { id: MuzzleAttachment; name: string; desc: string }[] = [
   { id: 'standard', name: 'STANDARD', desc: 'Équilibré' },
-  { id: 'compensator', name: 'COMPENSATEUR', desc: '-26% recul vertical & horizontal' },
-  { id: 'suppressor', name: 'SILENCIEUX SD', desc: 'Tir discret, 0 trace, invisible radar' },
-  { id: 'heavy_barrel', name: 'CANON LOURD', desc: '+14% dégâts & pénétration wallbang' }
+  { id: 'compensator', name: 'COMPENSATEUR', desc: '-24% recul, +8% dispersion au jugé' },
+  { id: 'suppressor', name: 'SILENCIEUX SD', desc: 'Tir discret, 0 trace, -6% dégâts' },
+  { id: 'heavy_barrel', name: 'CANON LOURD', desc: '+14% dégâts & pénétration, +8% recul' }
 ];
 
 export const GRIP_OPTIONS: { id: GripAttachment; name: string; desc: string }[] = [
   { id: 'none', name: 'AUCUNE', desc: 'Standard' },
-  { id: 'vertical', name: 'POIGNÉE VERT.', desc: '-22% recul en rafale' },
-  { id: 'angled', name: 'POIGNÉE ANGLE', desc: '+35% vitesse de visée ADS' },
-  { id: 'laser', name: 'LASER PEQ-15', desc: '-35% dispersion tir au jugé + faisceau' }
+  { id: 'vertical', name: 'POIGNÉE VERT.', desc: '-20% recul, -8% vitesse ADS' },
+  { id: 'angled', name: 'POIGNÉE ANGLE', desc: '+28% vitesse ADS, +10% recul' },
+  { id: 'laser', name: 'LASER PEQ-15', desc: '-32% dispersion jugé, +5% recul' }
 ];
 
 export const MAG_OPTIONS: { id: MagAttachment; name: string; desc: string }[] = [
   { id: 'standard', name: 'STANDARD', desc: 'Capacité d’origine' },
-  { id: 'extended', name: 'GRANDE CAP.', desc: '+40% munitions par chargeur' },
-  { id: 'fast', name: 'CHARGEUR RAPIDE', desc: '-32% temps de rechargement' }
+  { id: 'extended', name: 'GRANDE CAP.', desc: '+35% munitions, +16% rechargement, -6% ADS' },
+  { id: 'fast', name: 'CHARGEUR RAPIDE', desc: '-28% temps de rechargement, -15% capacité' }
 ];
 
 export const DEFAULT_CUSTOM: WeaponCustomization = {
@@ -176,8 +176,9 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
 
   // Muzzle
   if (custom.muzzle === 'compensator') {
-    base.recoilPitch *= 0.74;
-    base.recoilYaw *= 0.72;
+    base.recoilPitch *= 0.76;
+    base.recoilYaw *= 0.76;
+    base.spreadHip *= 1.08;
     base.suppressed = false;
   } else if (custom.muzzle === 'suppressor') {
     if (base.category !== 'launcher') {
@@ -196,14 +197,18 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
   // Grip
   if (custom.grip === 'vertical') {
     base.hasForegrip = true;
-    base.recoilPitch *= 0.78;
-    base.recoilYaw *= 0.8;
+    base.recoilPitch *= 0.80;
+    base.recoilYaw *= 0.80;
+    base.adsSpeed = (base.adsSpeed ?? 1) * 0.92;
   } else if (custom.grip === 'angled') {
     base.hasForegrip = true;
-    base.adsSpeed = (base.adsSpeed ?? 1) * 1.35;
+    base.adsSpeed = (base.adsSpeed ?? 1) * 1.28;
+    base.recoilPitch *= 1.10;
+    base.recoilYaw *= 1.08;
   } else if (custom.grip === 'laser') {
     base.hasLaser = true;
-    base.spreadHip *= 0.65;
+    base.spreadHip *= 0.68;
+    base.recoilPitch *= 1.05;
   }
 
   // Magazine
@@ -212,12 +217,16 @@ export function buildCustomizedWeapon(baseId: string, custom: WeaponCustomizatio
     if (base.category === 'launcher') {
       base.reserveMax += 2;
     } else {
-      base.magSize = Math.round(base.magSize * 1.4);
-      base.reserveMax = Math.round(base.reserveMax * 1.25);
+      base.magSize = Math.round(base.magSize * 1.35);
+      base.reserveMax = Math.round(base.reserveMax * 1.22);
     }
-    base.reloadTime *= 1.1;
+    base.reloadTime *= 1.16;
+    base.adsSpeed = (base.adsSpeed ?? 1) * 0.94;
   } else if (custom.mag === 'fast') {
-    base.reloadTime *= 0.68;
+    base.reloadTime *= 0.72;
+    if (base.category !== 'launcher') {
+      base.magSize = Math.max(4, Math.round(base.magSize * 0.85));
+    }
   }
 
   return base;
